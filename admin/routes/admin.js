@@ -1,22 +1,53 @@
-// All admin routes. /login is public; every route after require_admin needs a valid session
-// and a granted menu for the requested URL (type 0 admins pass for every active menu).
-import express from 'express';
 import { rateLimit } from 'express-rate-limit';
-import { require_admin } from '../middleware/auth.js';
-import { get_login, post_login, post_logout, get_dashboard } from '../controllers/admin_controller.js';
+import { require_admin, require_general_admin } from '../middleware/auth.js';
+import {
+  login,
+  logout,
+  dashboard,
+  list_admin,
+  add_admin,
+  edit_admin,
+  save_admin_details,
+  update_admin_details,
+  update_admin_status,
+  reset_admin_password,
+  list_activity_logs,
+} from '../controllers/admin_controller.js';
 
-const router = express.Router();
-
-// 10 failed sign-ins per IP per 15 minutes; successful logins are not counted.
 const login_limiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true, standardHeaders: 'draft-8', legacyHeaders: false });
 
-router.get('/login', get_login);
-router.post('/login', login_limiter, post_login);
+export default function (app) {
+  app.route('/login')
+    .get(login)
+    .post(login_limiter, login);
 
-router.use(require_admin);
+  app.use(require_admin);
 
-router.get('/', (req, res) => res.redirect('/dashboard'));
-router.get('/dashboard', get_dashboard);
-router.post('/logout', post_logout);
+  app.get('/', (req, res) => res.redirect('/dashboard'));
+  app.route('/dashboard').get(dashboard);
+  app.route('/logout').post(logout);
 
-export default router;
+  app.route('/admin_lists')
+    .all(require_general_admin)
+    .get(list_admin)
+    .post(list_admin);
+
+  app.route('/add_admin')
+    .all(require_general_admin)
+    .get(add_admin)
+    .post(add_admin);
+
+  app.route('/edit_admin').all(require_general_admin).post(edit_admin);
+
+  app.route('/save_admin_details').all(require_general_admin).post(save_admin_details);
+
+  app.route('/update_admin_details').all(require_general_admin).post(update_admin_details);
+
+  app.route('/update_admin_status').all(require_general_admin).post(update_admin_status);
+
+  app.route('/reset_admin_password').all(require_general_admin).post(reset_admin_password);
+
+  app.route('/activity_logs')
+    .get(list_activity_logs)
+    .post(list_activity_logs);
+}

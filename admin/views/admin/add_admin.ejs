@@ -1,0 +1,93 @@
+<%- include('../partials/head') %>
+<%- include('../partials/topbar') %>
+<% const type = target ? target.type : 1; %>
+<% const parents = menus.filter((menu) => menu.type === 'parent'); %>
+<div class="origin-shell">
+  <%- include('../partials/sidebar') %>
+  <main class="origin-main">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h4 mb-0"><%= title %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/admin_lists">Back to list</a>
+    </div>
+
+    <form class="card origin-card js_ajax_form" data-url="<%= target ? '/update_admin_details' : '/save_admin_details' %>" data-redirect="/admin_lists" novalidate>
+      <div class="card-body">
+        <div class="form_alert alert alert-danger d-none" role="alert"></div>
+        <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="name">Name</label>
+            <input class="form-control" id="name" name="name" maxlength="100" value="<%= target ? target.name : '' %>" required>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="email">Email</label>
+            <input type="email" class="form-control" id="email" name="email" maxlength="254" value="<%= target ? target.email_normalized : '' %>" autocomplete="off" required>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="phone">Phone</label>
+            <input class="form-control" id="phone" name="phone" maxlength="20" value="<%= target && target.phone ? target.phone : '' %>" placeholder="+252 61 0000000">
+            <div class="invalid-feedback"></div>
+          </div>
+          <% if (!target) { %>
+            <div class="col-md-6">
+              <label class="form-label" for="password">Password</label>
+              <input type="password" class="form-control" id="password" name="password" minlength="12" autocomplete="new-password" required>
+              <div class="invalid-feedback"></div>
+              <div class="form-text">At least 12 characters.</div>
+            </div>
+          <% } %>
+          <div class="col-md-6">
+            <label class="form-label" for="admin_type">Type</label>
+            <select class="form-select" id="admin_type" name="type">
+              <option value="0" <%= type === 0 ? 'selected' : '' %>>Admin</option>
+              <option value="1" <%= type === 1 ? 'selected' : '' %>>Sub Admin</option>
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+        </div>
+
+        <section id="permission_section" class="mt-4 <%= type === 1 ? '' : 'd-none' %>" aria-labelledby="permission_title">
+          <h2 class="h6" id="permission_title">Page permissions</h2>
+          <p class="small text-secondary">A Sub Admin can open only the pages ticked here. "Additional" pages are not shown in the sidebar.</p>
+          <% if (!parents.length) { %><p class="small text-secondary">No menus yet. Run <code>npm run seed:menus</code>.</p><% } %>
+          <div class="row g-3">
+            <% parents.forEach((parent) => { const children = menus.filter((menu) => String(menu.parent_menu) === String(parent._id)); %>
+              <div class="col-md-6 col-xl-4">
+                <div class="border rounded p-2 h-100 js_permission_group">
+                  <div class="d-flex justify-content-between align-items-center border-bottom pb-1 mb-2">
+                    <div class="form-check mb-0">
+                      <input class="form-check-input" type="checkbox" name="menu_ids" data-list="1" value="<%= parent._id %>" id="menu_<%= parent._id %>" <%= granted_ids.includes(String(parent._id)) ? 'checked' : '' %>>
+                      <label class="form-check-label fw-semibold" for="menu_<%= parent._id %>"><%= parent.title %></label>
+                      <% if (parent.status === 0) { %><span class="badge text-bg-secondary">Inactive</span><% } %>
+                    </div>
+                    <div class="form-check mb-0 small">
+                      <input class="form-check-input js_select_all" type="checkbox" id="all_<%= parent._id %>">
+                      <label class="form-check-label" for="all_<%= parent._id %>">Select all</label>
+                    </div>
+                  </div>
+                  <% children.forEach((child) => { %>
+                    <div class="form-check ms-2">
+                      <input class="form-check-input" type="checkbox" name="menu_ids" data-list="1" value="<%= child._id %>" id="menu_<%= child._id %>" <%= granted_ids.includes(String(child._id)) ? 'checked' : '' %>>
+                      <label class="form-check-label" for="menu_<%= child._id %>"><%= child.title %></label>
+                      <% if (child.is_hidden) { %><span class="badge text-bg-light border">Additional</span><% } %>
+                      <% if (child.status === 0) { %><span class="badge text-bg-secondary">Inactive</span><% } %>
+                    </div>
+                  <% }) %>
+                </div>
+              </div>
+            <% }) %>
+          </div>
+          <div class="invalid-feedback d-block js_menu_ids_error"></div>
+        </section>
+      </div>
+      <div class="card-footer bg-transparent text-end">
+        <a class="btn btn-outline-secondary" href="/admin_lists">Cancel</a>
+        <button type="submit" class="btn btn-origin">Save</button>
+      </div>
+    </form>
+  </main>
+</div>
+<%- include('../partials/foot') %>

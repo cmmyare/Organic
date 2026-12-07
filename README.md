@@ -36,6 +36,16 @@ Remove-Item Env:ADMIN_SEED_PASSWORD
 This creates the first general admin (type 0) and the `admins`/`menus` indexes. It refuses to run again once a
 type 0 admin exists.
 
+## Initial menus
+
+```powershell
+npm run seed:menus
+```
+
+Creates the sidebar menus (Dashboard; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit
+pages, plus the `admins`/`menus`/`activity_logs` indexes. Safe to run again: it only inserts menus that are missing.
+After that, manage menus and administrators from the admin panel (Administration).
+
 ## Run
 
 Each process starts independently:

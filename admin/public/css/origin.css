@@ -1,4 +1,3 @@
-/* ORIGIN admin theme — brand tokens from the master spec §02. */
 :root {
   --origin-forest: #14532D;
   --origin-leaf: #65A30D;
@@ -88,6 +87,14 @@
   --bs-btn-focus-shadow-rgb: 20, 83, 45;
 }
 
-/* Status uses text + icon character, never color alone. */
 .origin-status-ok { color: var(--origin-forest); }
 .origin-status-bad { color: var(--origin-error); }
+
+.origin-table th { font-size: 12px; font-weight: 600; color: #6b7280; white-space: nowrap; }
+.origin-pre { max-width: 420px; white-space: pre-wrap; word-break: break-word; }
+.pagination {
+  --bs-pagination-color: var(--origin-forest);
+  --bs-pagination-active-bg: var(--origin-forest);
+  --bs-pagination-active-border-color: var(--origin-forest);
+}
+.form-check-input:checked { background-color: var(--origin-leaf); border-color: var(--origin-leaf); }

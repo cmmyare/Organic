@@ -26,9 +26,19 @@ required. Develop progressively according to the approved daily work plan.**
 
 - Node.js ≥ 22, Express 5, JavaScript ES modules (`"type": "module"`), MongoDB Atlas via Mongoose, Redis (`redis`
   node client; `connect-redis` requires it), EJS + Bootstrap 5 + jQuery AJAX for admin.
-- Admin code style (founder): one routes file `admin/routes/admin.js`, one controller file
-  `admin/controllers/admin_controller.js`; each page is a GET (render) and, if it changes data, a POST. Flat, readable
-  functions; no extra helpers or nested helper functions; lean, projected Mongo queries. Pinned versions (`npm i -E`) with `package-lock.json`.
+- Admin code style (founder): one routes file and one controller file per module (`routes/<module>.js` exporting
+  `export default function (app) { app.route('/x').get(...).post(...) }`, `controllers/<module>_controller.js`);
+  snake_case URLs (`/menu_list`, `/add_menu`, `/edit_menu`, `/save_menu_details`, `/update_menu_details`). Each page
+  is a GET (render) and, if it changes data, a POST; add/edit forms and actions save by jQuery AJAX (JSON envelope).
+  One controller function per page or action, named for what it does, with no `get_`/`post_` prefix (`login`,
+  `logout`, `dashboard`). When a page has both GET and POST, the same function serves both and checks
+  `req.method` (e.g. `app.route('/login').get(login).post(login)`). Minimum code: no helper functions; validation
+  lives inside each controller function, even when that repeats code. Keep comments to a minimum. Lean, projected
+  Mongo queries. Pinned versions (`npm i -E`) with `package-lock.json`.
+- The admin password is stored in the `password` field as an MD5 hex digest (`node:crypto`, `select: false`), not `password_hash`. Founder decision; bcrypt was removed.
+- List pages (founder layout): centered "Add …" button, search/filter card with Apply (GET query string), pagination
+  above the table (`partials/pagination.ejs`), full-width table, Action dropdown in the last column. Server-side
+  filtering and pagination (20 per page). Add/edit pages are hidden "additional" menus, not sidebar entries.
 - New filenames, DB fields and JS functions use `snake_case`.
 - Money in integer cents; quantities in integer base units (grams or pieces). Never floats for money.
 - UTC timestamps; business schedules in `APP_TIMEZONE` (Africa/Mogadishu).
@@ -38,13 +48,23 @@ required. Develop progressively according to the approved daily work plan.**
 ## Current layout
 
 - `admin/` — admin server (:3001). `create_admin_app.js` builds the app (testable); `index.js` connects and listens.
-  `routes/admin.js` (all routes; `/login` public, everything after `require_admin` protected),
-  `controllers/admin_controller.js`, `middleware/auth.js` (`csrf_protect`, `require_admin`: session check, menu
-  access, sidebar tree). Pages in `views/pages/` include `views/partials/{head,topbar,sidebar,foot}.ejs`; forms post a
-  hidden `_csrf` field, jQuery AJAX sends `X-CSRF-Token`.
-- Admin types: 0 = general admin (all active menus); 1 = only menus whose IDs are in `url_array`. Sidebar is built
-  from the `menus` collection on every request; access is checked against the menu `url` (exact or sub-path).
-- `shared/models/` — `admin.js`, `menu.js`. `scripts/seed/seed_admin.js` — one-time first type 0 admin + indexes.
+  `routes/admin.js` registers `/login` (public), then `app.use(require_admin)`, then dashboard/logout, admin
+  management and activity logs; `routes/menu.js` (menu management) is registered after it, so it is protected too.
+  Controllers: `admin_controller.js` (login, dashboard, admins, activity logs), `menu_controller.js`.
+  `middleware/auth.js`: `csrf_protect`, `require_admin` (session, menu access, sidebar tree, session permission
+  snapshot), `require_general_admin` (type 0 only), `action_routes` (AJAX/action endpoint → menu URL that grants it).
+  Views: `views/pages/` (login, dashboard, error), `views/admin/` (admin_list, add_admin, activity_logs),
+  `views/menu/` (menu_list, add_menu), partials `{head,topbar,sidebar,foot,pagination}.ejs`. Forms post a hidden
+  `_csrf` field, jQuery AJAX sends `X-CSRF-Token`; all page JS lives in `public/js/admin.js` (CSP: no inline scripts).
+- Admin types (no roles): 0 = Admin (all active menus); 1 = Sub Admin, only menus whose ObjectIds are in `url_array`
+  (visible menus) or `additional_url_array` (hidden menus). MongoDB is the authority: admin + active menus are
+  re-read on every protected request; the session keeps only a snapshot. Access = granted, active menu `url` (exact
+  or sub-path) or an `action_routes` entry; anything else is 403 for a Sub Admin (default deny). An inactive parent
+  hides and blocks its children. Admin/menu management is type 0 only. Never hardcode business menus in the sidebar.
+- Every admin/menu change writes an `activity_logs` entry (actor, action, target, before/after, request ID); never
+  passwords, hashes, tokens or session data. The last active type 0 admin cannot be deactivated or demoted.
+- `shared/models/` — `admin.js`, `menu.js`, `activity_log.js`. `scripts/seed/seed_admin.js` — one-time first type 0
+  admin + indexes. `scripts/seed/seed_menus.js` — idempotent initial menus + indexes (exports `seed_menus` for tests).
 - `app/` — customer + provider API (:3002). Same split: `create_api_app.js` / `index.js`.
 - `shared/config/` — env validation, logger, Mongo and Redis connections.
 - `shared/utils/` — health router, request ID, server start/shutdown. `shared/constants/brand.js` — brand tokens.
@@ -55,4 +75,6 @@ required. Develop progressively according to the approved daily work plan.**
 
 - `npm run dev:admin` / `npm run dev:api`
 - `npm run seed:admin -- --email <email> --name "<name>"` (password from `ADMIN_SEED_PASSWORD`)
-- `npm test` · `npm run lint` (DB tests use `TEST_MONGO_URI` or the `organic_test` database, never `organic`)
+- `npm run seed:menus` (idempotent: inserts missing initial menus only)
+- `npm test` · `npm run lint` (DB tests use `TEST_MONGO_URI` or the `organic_test` database, never `organic`; test
+  files run one at a time because they share that database)

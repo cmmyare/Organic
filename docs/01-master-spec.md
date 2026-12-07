@@ -92,6 +92,11 @@ helmet, express-session/connect-redis, express-rate-limit, a validation library,
 
 ## 04. Administration, authentication and dynamic menus
 
+> **Revised 2026-12-07 (founder, Day 03):** no roles, role collection, permission registry or deny overrides. Type 0 =
+> Admin (all active menus); type 1 = Sub Admin with individually assigned menus only (`url_array` visible menus,
+> `additional_url_array` hidden menus, both menu ObjectIds). Audit log collection is `activity_logs`. Where this
+> section mentions roles, permission keys or `denied_menu_ids`, the revision wins (see decision log).
+
 Type 0 sees all active menus and may perform all authorized actions (no bypass of invariants or audit). Type 1 sees
 only active pages from roles or direct grants.
 

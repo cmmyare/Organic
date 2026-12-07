@@ -1,13 +1,6 @@
-// One-time bootstrap of the first general admin (type 0) and the indexes for admins/menus.
-// The password is read from ADMIN_SEED_PASSWORD (never a default, never printed).
-//
-// PowerShell:
-//   $env:ADMIN_SEED_PASSWORD = '<strong password>'
-//   npm run seed:admin -- --email owner@example.com --name "Owner"
-//   Remove-Item Env:ADMIN_SEED_PASSWORD
 import { parseArgs } from 'node:util';
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
 import { Admin } from '../../shared/models/admin.js';
 import { Menu } from '../../shared/models/menu.js';
@@ -37,7 +30,7 @@ try {
     console.error('A general admin (type 0) already exists. Seed is one-time only; nothing changed.');
     process.exitCode = 1;
   } else {
-    await Admin.create({ name, email_normalized: email, password_hash: await bcrypt.hash(password, 12), type: 0 });
+    await Admin.create({ name, email_normalized: email, password: createHash('md5').update(password).digest('hex'), type: 0 });
     console.log(`General admin created: ${email}`);
   }
 } finally {

@@ -1,0 +1,20 @@
+import mongoose from 'mongoose';
+
+const activity_log_schema = new mongoose.Schema(
+  {
+    admin_id: { type: mongoose.Schema.Types.ObjectId, ref: 'admin', required: true },
+    admin_name: { type: String, default: null },
+    action: { type: String, required: true, maxlength: 50 },
+    target_type: { type: String, enum: ['admin', 'menu'], required: true },
+    target_id: { type: mongoose.Schema.Types.ObjectId, required: true },
+    before: { type: mongoose.Schema.Types.Mixed, default: null },
+    after: { type: mongoose.Schema.Types.Mixed, default: null },
+    request_id: { type: String, default: null },
+  },
+  { collection: 'activity_logs', timestamps: { createdAt: 'created_at', updatedAt: false } },
+);
+
+activity_log_schema.index({ created_at: -1 });
+activity_log_schema.index({ target_id: 1, created_at: -1 });
+
+export const ActivityLog = mongoose.model('activity_log', activity_log_schema);

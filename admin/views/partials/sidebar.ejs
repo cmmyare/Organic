@@ -1,4 +1,4 @@
-<%# Built server-side from the admins' active, granted menus (res.locals.menu_tree). %>
+<% const highlight = typeof active_url === 'undefined' ? current_path : active_url; %>
 <aside class="offcanvas-lg offcanvas-start origin-sidebar" tabindex="-1" id="origin_sidebar" aria-label="Main menu">
   <div class="offcanvas-header d-lg-none">
     <span class="fw-bold">Menu</span>
@@ -6,13 +6,10 @@
   </div>
   <div class="offcanvas-body p-0">
     <ul class="nav flex-column w-100 py-2">
-      <li class="nav-item">
-        <a class="nav-link <%= current_path === '/dashboard' ? 'active' : '' %>" href="/dashboard">Dashboard</a>
-      </li>
       <% menu_tree.forEach((parent) => { %>
         <li class="nav-item">
           <% if (parent.url) { %>
-            <a class="nav-link <%= current_path === parent.url ? 'active' : '' %>" href="<%= parent.url %>"><%= parent.title %></a>
+            <a class="nav-link <%= (highlight === parent.url || highlight.startsWith(parent.url + '/')) ? 'active' : '' %>" href="<%= parent.url %>" <%= (highlight === parent.url || highlight.startsWith(parent.url + '/')) ? 'aria-current=page' : '' %>><%= parent.title %></a>
           <% } else { %>
             <span class="nav-link origin-nav-group"><%= parent.title %></span>
           <% } %>
@@ -20,7 +17,7 @@
             <ul class="nav flex-column">
               <% parent.children.forEach((child) => { %>
                 <li class="nav-item">
-                  <a class="nav-link origin-nav-child <%= current_path === child.url ? 'active' : '' %>" href="<%= child.url %>"><%= child.title %></a>
+                  <a class="nav-link origin-nav-child <%= (highlight === child.url || highlight.startsWith(child.url + '/')) ? 'active' : '' %>" href="<%= child.url %>" <%= (highlight === child.url || highlight.startsWith(child.url + '/')) ? 'aria-current=page' : '' %>><%= child.title %></a>
                 </li>
               <% }) %>
             </ul>

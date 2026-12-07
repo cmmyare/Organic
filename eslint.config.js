@@ -13,6 +13,6 @@ export default [
   },
   {
     files: ['admin/public/js/**/*.js'],
-    languageOptions: { sourceType: 'script', globals: { ...globals.browser, $: 'readonly' } },
+    languageOptions: { sourceType: 'script', globals: { ...globals.browser, $: 'readonly', bootstrap: 'readonly' } },
   },
 ];

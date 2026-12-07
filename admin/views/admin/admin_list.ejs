@@ -1,0 +1,122 @@
+<%- include('../partials/head') %>
+<%- include('../partials/topbar') %>
+<div class="origin-shell">
+  <%- include('../partials/sidebar') %>
+  <main class="origin-main">
+    <h1 class="h4 mb-3">Admin List</h1>
+    <div class="text-center mb-3"><a class="btn btn-origin" href="/add_admin">Add Admin</a></div>
+
+    <form method="get" action="/admin_lists" class="card origin-card mb-3">
+      <div class="card-body row g-2 align-items-end">
+        <div class="col-md-5">
+          <label class="form-label small mb-1" for="q">Search</label>
+          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Name, email or phone">
+        </div>
+        <div class="col-6 col-md-2">
+          <label class="form-label small mb-1" for="status">Status</label>
+          <select class="form-select form-select-sm" id="status" name="status">
+            <option value="">All</option>
+            <option value="1" <%= filters.status === '1' ? 'selected' : '' %>>Active</option>
+            <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="type">Admin type</label>
+          <select class="form-select form-select-sm" id="type" name="type">
+            <option value="">All</option>
+            <option value="0" <%= filters.type === '0' ? 'selected' : '' %>>Admin</option>
+            <option value="1" <%= filters.type === '1' ? 'selected' : '' %>>Sub Admin</option>
+          </select>
+        </div>
+        <div class="col-md-2"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
+      </div>
+    </form>
+
+    <div id="page_alert" class="alert d-none" role="alert"></div>
+    <%- include('../partials/pagination', { base_url: '/admin_lists' }) %>
+
+    <div class="card origin-card">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0 origin-table">
+          <thead>
+            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Type</th><th>Status</th><th>Last Login</th><th>Permissions</th><th>Created At</th><th class="text-end">Action</th></tr>
+          </thead>
+          <tbody>
+            <% if (!admins.length) { %>
+              <tr><td colspan="9" class="text-center text-secondary py-4">No administrators found.</td></tr>
+            <% } %>
+            <% admins.forEach((row) => { const grants = [...row.url_array, ...(row.additional_url_array || [])]; %>
+              <tr>
+                <td><%= row.name %><% if (String(row._id) === String(admin._id)) { %> <span class="badge text-bg-light">You</span><% } %></td>
+                <td><%= row.email_normalized %></td>
+                <td><%= row.phone || '—' %></td>
+                <td><%= row.type === 0 ? 'Admin' : 'Sub Admin' %></td>
+                <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? '✓ Active' : '✗ Inactive' %></span></td>
+                <td class="text-nowrap"><%= format_date(row.last_login_at) %></td>
+                <td><%= row.type === 0 ? 'All menus' : `${grants.length} menu${grants.length === 1 ? '' : 's'}` %></td>
+                <td class="text-nowrap"><%= format_date(row.created_at) %></td>
+                <td class="text-end">
+                  <div class="dropdown">
+                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      <li>
+                        <form method="post" action="/edit_admin" class="m-0">
+                          <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+                          <input type="hidden" name="id" value="<%= row._id %>">
+                          <button type="submit" class="dropdown-item">Edit</button>
+                        </form>
+                      </li>
+                      <% if (row.type === 1) { %>
+                        <li><button type="button" class="dropdown-item js_view_permissions" data-name="<%= row.name %>" data-ids="<%= grants.join(',') %>">View permissions</button></li>
+                      <% } %>
+                      <li><button type="button" class="dropdown-item js_reset_password" data-id="<%= row._id %>" data-name="<%= row.name %>">Reset password</button></li>
+                      <li><hr class="dropdown-divider"></li>
+                      <li><button type="button" class="dropdown-item js_post_action" data-url="/update_admin_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= row.is_active ? 'false' : 'true' %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li>
+                    </ul>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </main>
+</div>
+
+<div class="modal fade" id="password_modal" tabindex="-1" aria-labelledby="password_modal_title" aria-hidden="true">
+  <div class="modal-dialog">
+    <form class="modal-content js_ajax_form" data-url="/reset_admin_password" data-reload="1" novalidate>
+      <div class="modal-header">
+        <h2 class="modal-title h6" id="password_modal_title">Reset password</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <div class="form_alert alert alert-danger d-none" role="alert"></div>
+        <p class="small mb-2">New password for <strong class="js_admin_name"></strong>. Their open sessions are signed out.</p>
+        <input type="hidden" name="id">
+        <label class="form-label" for="new_password">New password</label>
+        <input type="password" class="form-control" id="new_password" name="password" autocomplete="new-password" minlength="12" required>
+        <div class="invalid-feedback"></div>
+        <div class="form-text">At least 12 characters.</div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="submit" class="btn btn-origin">Reset password</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div class="modal fade" id="permissions_modal" tabindex="-1" aria-labelledby="permissions_modal_title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h6" id="permissions_modal_title">Permissions · <span class="js_admin_name"></span></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body"><ul class="list-unstyled mb-0 js_permission_list"></ul></div>
+    </div>
+  </div>
+</div>
+<%- include('../partials/foot') %>

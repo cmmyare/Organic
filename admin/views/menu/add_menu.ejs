@@ -1,0 +1,80 @@
+<%- include('../partials/head') %>
+<%- include('../partials/topbar') %>
+<% const menu_type = target ? target.type : 'child'; %>
+<div class="origin-shell">
+  <%- include('../partials/sidebar') %>
+  <main class="origin-main">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <h1 class="h4 mb-0"><%= title %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/menu_list">Back to list</a>
+    </div>
+
+    <form class="card origin-card js_ajax_form" data-url="<%= target ? '/update_menu_details' : '/save_menu_details' %>" data-redirect="/menu_list" novalidate>
+      <div class="card-body">
+        <div class="form_alert alert alert-danger d-none" role="alert"></div>
+        <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
+
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label" for="title">Title</label>
+            <input class="form-control" id="title" name="title" maxlength="100" value="<%= target ? target.title : '' %>" required>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="menu_type">Type</label>
+            <select class="form-select" id="menu_type" name="type">
+              <option value="parent" <%= menu_type === 'parent' ? 'selected' : '' %>>Parent</option>
+              <option value="child" <%= menu_type === 'child' ? 'selected' : '' %>>Child</option>
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-3" id="parent_menu_field" <%= menu_type === 'child' ? '' : 'hidden' %>>
+            <label class="form-label" for="parent_menu">Parent menu</label>
+            <select class="form-select" id="parent_menu" name="parent_menu">
+              <option value="">Choose…</option>
+              <% parents.forEach((parent) => { %>
+                <option value="<%= parent._id %>" <%= target && String(target.parent_menu) === String(parent._id) ? 'selected' : '' %>><%= parent.title %></option>
+              <% }) %>
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label" for="url">URL</label>
+            <input class="form-control" id="url" name="url" maxlength="200" value="<%= target && target.url ? target.url : '' %>" placeholder="/admin_lists">
+            <div class="invalid-feedback"></div>
+            <div class="form-text">Starts with /. Optional for a parent group.</div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="icon">Icon</label>
+            <input class="form-control" id="icon" name="icon" maxlength="50" value="<%= target && target.icon ? target.icon : '' %>" placeholder="people">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="sort_order">Sort order</label>
+            <input type="number" class="form-control" id="sort_order" name="sort_order" min="0" max="9999" step="1" value="<%= target ? target.sort_order : 0 %>">
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="status">Status</label>
+            <select class="form-select" id="status" name="status">
+              <option value="1" <%= !target || target.status === 1 ? 'selected' : '' %>>Active</option>
+              <option value="0" <%= target && target.status === 0 ? 'selected' : '' %>>Inactive</option>
+            </select>
+            <div class="invalid-feedback"></div>
+          </div>
+          <div class="col-md-9 d-flex align-items-end">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="is_hidden" name="is_hidden" <%= target && target.is_hidden ? 'checked' : '' %>>
+              <label class="form-check-label" for="is_hidden">Additional menu (hidden from the sidebar, still grantable, e.g. add/edit pages)</label>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card-footer bg-transparent text-end">
+        <a class="btn btn-outline-secondary" href="/menu_list">Cancel</a>
+        <button type="submit" class="btn btn-origin">Save</button>
+      </div>
+    </form>
+  </main>
+</div>
+<%- include('../partials/foot') %>

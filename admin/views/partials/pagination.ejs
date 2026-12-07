@@ -1,0 +1,16 @@
+<nav class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2" aria-label="Pagination">
+  <span class="small text-secondary"><%= total %> record<%= total === 1 ? '' : 's' %> · page <%= page %> of <%= pages %></span>
+  <ul class="pagination pagination-sm mb-0">
+    <li class="page-item <%= page <= 1 ? 'disabled' : '' %>">
+      <a class="page-link" href="<%= base_url %>?<%= new URLSearchParams({ ...filters, page: page - 1 }) %>">Previous</a>
+    </li>
+    <% for (let n = Math.max(1, page - 2); n <= Math.min(pages, page + 2); n++) { %>
+      <li class="page-item <%= n === page ? 'active' : '' %>">
+        <a class="page-link" href="<%= base_url %>?<%= new URLSearchParams({ ...filters, page: n }) %>"><%= n %></a>
+      </li>
+    <% } %>
+    <li class="page-item <%= page >= pages ? 'disabled' : '' %>">
+      <a class="page-link" href="<%= base_url %>?<%= new URLSearchParams({ ...filters, page: page + 1 }) %>">Next</a>
+    </li>
+  </ul>
+</nav>

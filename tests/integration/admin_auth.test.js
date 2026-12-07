@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import request from 'supertest';
 import mongoose from 'mongoose';
 import session from 'express-session';
-import bcrypt from 'bcryptjs';
+import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
 import { create_logger } from '../../shared/config/logger.js';
 import { Admin } from '../../shared/models/admin.js';
@@ -56,10 +56,10 @@ before(async () => {
     { title: 'Reports', type: 'child', parent_menu: catalog._id, url: '/reports', is_hidden: true },
   ]);
 
-  const password_hash = await bcrypt.hash(password, 12);
+  const hashed = createHash('md5').update(password).digest('hex');
   await Admin.create([
-    { name: 'General Admin', email_normalized: general_email, password_hash, type: 0 },
-    { name: 'Restricted Admin', email_normalized: restricted_email, password_hash, type: 1, url_array: [products._id, payments._id, reports._id] },
+    { name: 'General Admin', email_normalized: general_email, password: hashed, type: 0 },
+    { name: 'Restricted Admin', email_normalized: restricted_email, password: hashed, type: 1, url_array: [products._id, payments._id, reports._id] },
   ]);
 });
 

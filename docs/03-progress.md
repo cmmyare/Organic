@@ -6,6 +6,73 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 |---|---|---|---|---|
 | 2026-11-25 | 01 Foundation | DONE | 6db1399 + simplification; 29/29 tests, lint clean, live Atlas `organic` ready on both servers | — |
 | 2026-11-27 | 02 Auth | DONE | 40/40 tests, lint clean; founder signed in live (hosted Redis, `seed:admin`), dashboard shows mongo ✓ session_redis ✓ | Nov 28 · Part 03 RBAC |
+| 2026-12-07 | 03 Admin management & dynamic menus | IN REVIEW | 55/55 tests, lint clean; not committed (founder review first) | Founder: `seed:menus` on dev DB, manual browser check, then commit |
+
+---
+
+## 2026-12-07 · Part 03 Admin management & dynamic menus · IN REVIEW
+
+**Scope (founder brief, revised):** two admin types only (0 Admin, 1 Sub Admin; no roles), menu management,
+DB-driven sidebar per permissions, admin management (list/add/edit/activate/deactivate/reset password/assigned
+menus), server-side authorization for every page and AJAX endpoint, activity logs, idempotent menu initialization.
+
+**New files**
+- `shared/models/activity_log.js` — `activity_logs` (actor, action, target, before/after, request_id, created_at); indexes `{created_at}`, `{target_id, created_at}`
+- `admin/routes/menu.js`, `admin/controllers/menu_controller.js` — menu list/add/edit + AJAX save/update/status/get_menu_by_ids
+- `admin/views/admin/{admin_list,add_admin,activity_logs}.ejs`, `admin/views/menu/{menu_list,add_menu}.ejs`, `admin/views/partials/pagination.ejs`
+- `scripts/seed/seed_menus.js` + `npm run seed:menus` — idempotent initial menus + indexes
+- `tests/integration/admin_management.test.js` — 15 tests
+
+**Changed files**
+- `shared/models/admin.js` — `phone`, `additional_url_array`; comment (no roles)
+- `shared/models/menu.js` — `url` maxlength 200, unique partial index on `url`
+- `admin/middleware/auth.js` — `additional_url_array` grants, `action_routes` map, `require_general_admin`, JSON 403 for AJAX, session permission snapshot, `/` always allowed
+- `admin/routes/admin.js` — founder `export default function (app)` pattern; admin management + activity logs routes
+- `admin/controllers/admin_controller.js` — list/add/edit/save/update/status/reset password, activity logs, `check_admin_form` (login/logout/dashboard unchanged)
+- `admin/create_admin_app.js` — registers admin then menu routes; `format_date` (APP_TIMEZONE); `admin/index.js` passes timezone
+- `admin/views/partials/sidebar.ejs` — no hardcoded Dashboard; current page highlight (hidden pages highlight their list)
+- `admin/public/js/admin.js` — AJAX forms with field errors, select-all, type toggle, status actions, reset password and permission modals; `origin.css` table/pagination styles
+- `eslint.config.js` (`bootstrap` browser global), `package.json` (`seed:menus`, serial test files)
+- Docs: `CLAUDE.md`, `README.md`, spec §04 revision note, decision log
+
+**Database changes**
+- `admins`: new fields `phone` (default null), `additional_url_array` (default []); existing documents need no migration
+- `menus`: new unique partial index `url_1` (strings only)
+- New collection `activity_logs` with two indexes
+- Indexes are created by `npm run seed:menus` (Mongoose `autoIndex` stays off)
+
+**Routes (admin :3001, all behind session + CSRF on POST)**
+- Type 0 only: `/admin_lists` (GET/POST), `/add_admin` (GET/POST), `POST /edit_admin`, `/save_admin_details`, `/update_admin_details`, `/update_admin_status`, `/reset_admin_password`; `/menu_list` (GET/POST), `/add_menu` (GET/POST), `POST /edit_menu`, `/save_menu_details`, `/update_menu_details`, `/update_menu_status`, `/get_menu_by_ids`
+- Grantable: `/activity_logs` (GET/POST)
+
+**Commands run and results**
+- `npm test` → 55 tests, 55 pass, 0 fail (40 existing + 15 new; first run of the new file 13/15, both failures were test regexes matching the sidebar/topbar links, fixed in the tests)
+- `npm run lint` → no problems
+- Browser check on a throwaway server against `organic_test` (port 4001): admin list, action dropdown, add admin picker, Select all, AJAX field errors, menu list render correctly; only console error was the intended 400 from submitting an empty form
+
+**Acceptance (automated, `admin_management.test.js`)**
+- `seed_menus` creates 9 menus (5 visible, 4 hidden) and a second run creates 0
+- Management pages need a session; type 0 opens all; sidebar from DB, current page highlighted, hidden menus absent
+- Menu create/edit; validation: child needs a parent, duplicate URL, unsafe URL, child-as-parent, parent with children → child
+- Admin create/edit; grants saved as ObjectIds split visible/hidden; duplicate email; short password; unknown menu; edit form pre-selects grants; type 0 keeps no grants; list filters
+- Type 1: only granted children + their parents in sidebar; hidden granted page accessible; ungranted, management and unmapped pages 403
+- Session holds the permission snapshot (`admin_type`, allowed URLs, additional menu IDs, menu tree)
+- Every management page/AJAX endpoint → 403 JSON `FORBIDDEN` for a Sub Admin; escalation blocked even with management menus granted
+- Permission removal/restore applies on the next request without re-login
+- Inactive child and inactive parent hide and block (incl. hidden child)
+- Last active Admin cannot be deactivated or demoted (409); self-deactivation blocked (400)
+- Deactivation revokes sessions; password reset revokes sessions, old password rejected, own reset keeps own session
+- Activity log entries for all admin/menu actions with actor, request ID, before/after; no password fields or hashes
+
+**Founder follow-up (same day):** single `login` controller for GET/POST, `logout`, `dashboard`; validation inlined (no `check_*_form`, no auth helpers); comments removed; field `password_hash` renamed to `password`. 55/55 tests, lint clean. Existing dev admins need one rename: `db.admins.updateMany({ password_hash: { $exists: true } }, { $rename: { password_hash: "password" } })`.
+
+**MD5 (founder decision, same day):** passwords now MD5 hex (`node:crypto`); `bcryptjs` removed. 55/55 tests, lint clean. Existing dev admin must have its password set again (see README / final report).
+
+**Not verified yet:** `seed:menus` against the dev `organic` database and the pages with the real Redis session
+store (founder manual check). Concurrent demotion of the last two Admins at the same instant is not prevented
+(check-then-update).
+
+**Next:** founder review → commit. Do not start Day 04 before sign-off.
 
 ---
 

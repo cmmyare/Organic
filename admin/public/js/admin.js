@@ -1,5 +1,3 @@
-/* ORIGIN admin client script (jQuery). */
-// Every AJAX request sends the CSRF token; an expired session sends the user to the login page.
 $.ajaxSetup({ headers: { 'X-CSRF-Token': $('meta[name="csrf-token"]').attr('content') } });
 $(document).ajaxError(function (event, xhr) {
   if (xhr.status === 401) window.location.href = '/login';
@@ -34,4 +32,91 @@ $(function () {
   $.ajax({ url: '/health/ready', dataType: 'json' })
     .done(render_health)
     .fail(function (xhr) { render_health(xhr.responseJSON); });
+});
+
+$(document).on('submit', 'form.js_ajax_form', function (event) {
+  event.preventDefault();
+  var $form = $(this);
+  var data = {};
+  $form.find('input[name], select[name], textarea[name]').each(function () {
+    if (this.name === '_csrf') return;
+    if (this.type === 'checkbox' && $(this).data('list')) {
+      data[this.name] = data[this.name] || [];
+      if (this.checked) data[this.name].push(this.value);
+    } else if (this.type === 'checkbox') {
+      data[this.name] = this.checked;
+    } else {
+      data[this.name] = $(this).val();
+    }
+  });
+
+  var $alert = $form.find('.form_alert').addClass('d-none').text('');
+  $form.find('.is-invalid').removeClass('is-invalid');
+  $form.find('.invalid-feedback').text('');
+  var $submit = $form.find('[type="submit"]').prop('disabled', true);
+
+  $.ajax({ url: $form.data('url'), method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' })
+    .done(function () {
+      if ($form.data('redirect')) window.location.href = $form.data('redirect');
+      else window.location.reload();
+    })
+    .fail(function (xhr) {
+      var error = (xhr.responseJSON && xhr.responseJSON.error) || { message: 'Something went wrong. Please try again.' };
+      $alert.removeClass('d-none').text(error.message);
+      $.each(error.fields || {}, function (name, message) {
+        if (name === 'menu_ids') return $form.find('.js_menu_ids_error').text(message);
+        $form.find('[name="' + name + '"]').addClass('is-invalid').siblings('.invalid-feedback').text(message);
+      });
+    })
+    .always(function () { $submit.prop('disabled', false); });
+});
+
+$(document).on('click', '.js_post_action', function () {
+  var $button = $(this);
+  var data = { id: $button.data('id') };
+  data[$button.data('field')] = String($button.data('value'));
+  $.ajax({ url: $button.data('url'), method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' })
+    .done(function () { window.location.reload(); })
+    .fail(function (xhr) {
+      var error = (xhr.responseJSON && xhr.responseJSON.error) || { message: 'Something went wrong. Please try again.' };
+      $('#page_alert').removeClass('d-none alert-success').addClass('alert-danger').text(error.message);
+    });
+});
+
+$(document).on('change', '#admin_type', function () {
+  $('#permission_section').toggleClass('d-none', $(this).val() !== '1');
+});
+
+$(document).on('change', '.js_select_all', function () {
+  $(this).closest('.js_permission_group').find('input[name="menu_ids"]').prop('checked', this.checked);
+});
+
+$(document).on('change', '#menu_type', function () {
+  $('#parent_menu_field').prop('hidden', $(this).val() !== 'child');
+});
+
+$(document).on('click', '.js_reset_password', function () {
+  var $modal = $('#password_modal');
+  $modal.find('[name="id"]').val($(this).data('id'));
+  $modal.find('[name="password"]').val('');
+  $modal.find('.js_admin_name').text($(this).data('name'));
+  bootstrap.Modal.getOrCreateInstance($modal[0]).show();
+});
+
+$(document).on('click', '.js_view_permissions', function () {
+  var $modal = $('#permissions_modal');
+  var ids = String($(this).data('ids') || '').split(',').filter(Boolean);
+  var $list = $modal.find('.js_permission_list').empty().append($('<li>').text('Loading…'));
+  $modal.find('.js_admin_name').text($(this).data('name'));
+  bootstrap.Modal.getOrCreateInstance($modal[0]).show();
+  $.ajax({ url: '/get_menu_by_ids', method: 'POST', contentType: 'application/json', data: JSON.stringify({ ids: ids }), dataType: 'json' })
+    .done(function (body) {
+      $list.empty();
+      if (!body.data.menus.length) $list.append($('<li>').text('No menus assigned.'));
+      body.data.menus.forEach(function (menu) {
+        var label = menu.title + (menu.url ? ' (' + menu.url + ')' : '') + (menu.is_hidden ? ' · additional' : '') + (menu.status === 0 ? ' · inactive' : '');
+        $list.append($('<li>').text(label));
+      });
+    })
+    .fail(function () { $list.empty().append($('<li>').text('Could not load permissions.')); });
 });
