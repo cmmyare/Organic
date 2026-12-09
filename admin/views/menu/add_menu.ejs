@@ -1,16 +1,11 @@
-<%- include('../partials/head') %>
-<%- include('../partials/topbar') %>
+<%- include('../partials/layout_start') %>
 <% const menu_type = target ? target.type : 'child'; %>
-<div class="origin-shell">
-  <%- include('../partials/sidebar') %>
-  <main class="origin-main">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h1 class="h4 mb-0"><%= title %></h1>
+    <div class="origin-form-header">
+      <h1><%= title %></h1>
       <a class="btn btn-sm btn-outline-secondary" href="/menu_list">Back to list</a>
     </div>
 
-    <form class="card origin-card js_ajax_form" data-url="<%= target ? '/update_menu_details' : '/save_menu_details' %>" data-redirect="/menu_list" novalidate>
-      <div class="card-body">
+    <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_menu_details' : '/save_menu_details' %>" data-redirect="/menu_list" novalidate>
         <div class="form_alert alert alert-danger d-none" role="alert"></div>
         <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
 
@@ -46,7 +41,8 @@
           </div>
           <div class="col-md-3">
             <label class="form-label" for="icon">Icon</label>
-            <input class="form-control" id="icon" name="icon" maxlength="50" value="<%= target && target.icon ? target.icon : '' %>" placeholder="people">
+            <input class="form-control" id="icon" name="icon" maxlength="50" value="<%= target && target.icon ? target.icon : '' %>" placeholder="box" list="icon_names">
+            <datalist id="icon_names"><% ["grid", "shield-lock", "gear", "box", "building", "people", "person", "list", "clock-history", "tag", "rulers", "layers", "cart", "truck", "image"].forEach((name) => { %><option value="<%= name %>"><% }) %></datalist>
             <div class="invalid-feedback"></div>
           </div>
           <div class="col-md-3">
@@ -69,12 +65,9 @@
             </div>
           </div>
         </div>
-      </div>
-      <div class="card-footer bg-transparent text-end">
-        <a class="btn btn-outline-secondary" href="/menu_list">Cancel</a>
-        <button type="submit" class="btn btn-origin">Save</button>
+      <div class="origin-form-footer">
+        <a class="btn btn-sm btn-outline-secondary" href="/menu_list">Cancel</a>
+        <button type="submit" class="btn btn-sm btn-origin">Save</button>
       </div>
     </form>
-  </main>
-</div>
-<%- include('../partials/foot') %>
+<%- include('../partials/layout_end') %>

@@ -1,0 +1,61 @@
+<%- include('../partials/layout_start') %>
+    <div class="origin-form-header">
+      <h1><%= title %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/storage_zone_list">Back to list</a>
+    </div>
+
+    <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_storage_zone_details' : '/save_storage_zone_details' %>" data-redirect="/storage_zone_list" novalidate>
+      <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
+      <% if (!warehouses.length) { %><div class="alert alert-warning small">No active warehouse. <a href="/add_warehouse">Add a warehouse</a> first.</div><% } %>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="warehouse_id">Warehouse</label>
+          <select class="form-select" id="warehouse_id" name="warehouse_id">
+            <option value="">Choose…</option>
+            <% warehouses.forEach((warehouse) => { %>
+              <option value="<%= warehouse._id %>" <%= target && String(target.warehouse_id) === String(warehouse._id) ? 'selected' : '' %>><%= warehouse.name %> (<%= warehouse.code %>)<%= warehouse.is_active === false ? ' · inactive' : '' %></option>
+            <% }) %>
+          </select>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="storage_type">Storage type</label>
+          <select class="form-select" id="storage_type" name="storage_type">
+            <option value="">Choose…</option>
+            <% storage_types.forEach((type) => { %>
+              <option value="<%= type %>" <%= target && target.storage_type === type ? 'selected' : '' %>><%= type %></option>
+            <% }) %>
+          </select>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-8">
+          <label class="form-label" for="name">Name</label>
+          <input class="form-control" id="name" name="name" maxlength="100" value="<%= target ? target.name : '' %>" placeholder="Cold room 1" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="code">Code</label>
+          <input class="form-control text-uppercase" id="code" name="code" maxlength="20" value="<%= target ? target.code : '' %>" placeholder="COLD-1" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-12">
+          <label class="form-label" for="description">Description</label>
+          <textarea class="form-control" id="description" name="description" rows="2" maxlength="500"><%= target && target.description ? target.description : '' %></textarea>
+          <div class="invalid-feedback"></div>
+        </div>
+        <% if (!target) { %>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="is_active" name="is_active" checked>
+              <label class="form-check-label" for="is_active">Active</label>
+            </div>
+          </div>
+        <% } %>
+      </div>
+      <div class="origin-form-footer">
+        <a class="btn btn-sm btn-outline-secondary" href="/storage_zone_list">Cancel</a>
+        <button type="submit" class="btn btn-sm btn-origin">Save</button>
+      </div>
+    </form>
+<%- include('../partials/layout_end') %>

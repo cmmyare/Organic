@@ -17,7 +17,8 @@
     "test:unit": "node --test \"tests/unit/**/*.test.js\"",
     "test:integration": "node --test --test-concurrency=1 \"tests/integration/**/*.test.js\"",
     "lint": "eslint .",
-    "seed:menus": "node scripts/seed/seed_menus.js"
+    "seed:menus": "node scripts/seed/seed_menus.js",
+    "seed:master_data": "node scripts/seed/seed_master_data.js"
   },
   "dependencies": {
     "bootstrap": "5.3.9",

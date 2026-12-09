@@ -10,6 +10,11 @@ import { brand } from '../shared/constants/brand.js';
 import { csrf_protect } from './middleware/auth.js';
 import admin_routes from './routes/admin.js';
 import menu_routes from './routes/menu.js';
+import category_routes from './routes/category.js';
+import unit_routes from './routes/unit.js';
+import warehouse_routes from './routes/warehouse.js';
+import storage_zone_routes from './routes/storage_zone.js';
+import product_routes from './routes/product.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
 const node_modules_dir = path.join(admin_dir, '..', 'node_modules');
@@ -33,6 +38,15 @@ export function create_admin_app({
   app.set('session_cookie_name', session_cookie_name);
   const date_format = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' });
   app.locals.format_date = (date) => (date ? date_format.format(date) : '—');
+  app.locals.format_qty = (qty, unit) => {
+    if (!unit || !Number.isSafeInteger(qty)) return '—';
+    if (unit.base_unit === 'gram') {
+      if (qty < 1000) return `${qty} g`;
+      const grams = String(qty % 1000).padStart(3, '0').replace(/0+$/, '');
+      return `${Math.floor(qty / 1000)}${grams ? `.${grams}` : ''} kg`;
+    }
+    return qty % unit.conversion_factor === 0 ? `${qty / unit.conversion_factor} ${unit.code}` : `${qty} pieces`;
+  };
 
   app.use(request_id_middleware);
   app.use(pinoHttp({ logger, genReqId: (req) => req.id, autoLogging: { ignore: (req) => req.url.startsWith('/health') } }));
@@ -67,6 +81,11 @@ export function create_admin_app({
 
   admin_routes(app);
   menu_routes(app);
+  category_routes(app);
+  unit_routes(app);
+  warehouse_routes(app);
+  storage_zone_routes(app);
+  product_routes(app);
 
   app.use((req, res) => {
     res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'The page you requested does not exist.' });

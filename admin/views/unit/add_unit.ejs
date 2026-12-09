@@ -1,0 +1,74 @@
+<%- include('../partials/layout_start') %>
+<% const unit_type = target ? target.unit_type : 'COUNT'; %>
+    <div class="origin-form-header">
+      <h1><%= title %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/unit_list">Back to list</a>
+    </div>
+
+    <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_unit_details' : '/save_unit_details' %>" data-redirect="/unit_list" novalidate>
+      <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
+      <% if (in_use) { %>
+        <div class="alert alert-warning small">Products use this unit, so its type, base unit, conversion factor and decimal setting cannot change.</div>
+      <% } %>
+      <div class="row g-3">
+        <div class="col-md-5">
+          <label class="form-label" for="name_en">English name</label>
+          <input class="form-control" id="name_en" name="name_en" maxlength="50" value="<%= target ? target.name_en : '' %>" placeholder="Kilogram" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-5">
+          <label class="form-label" for="name_so">Somali name</label>
+          <input class="form-control" id="name_so" name="name_so" maxlength="50" value="<%= target ? target.name_so : '' %>" placeholder="Kiilo" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-2">
+          <label class="form-label" for="code">Code</label>
+          <input class="form-control text-uppercase" id="code" name="code" maxlength="10" value="<%= target ? target.code : '' %>" placeholder="KG" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="unit_type">Unit type</label>
+          <select class="form-select" id="unit_type" name="unit_type" <%= in_use ? 'disabled' : '' %>>
+            <option value="COUNT" <%= unit_type === 'COUNT' ? 'selected' : '' %>>COUNT</option>
+            <option value="WEIGHT" <%= unit_type === 'WEIGHT' ? 'selected' : '' %>>WEIGHT</option>
+          </select>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="base_unit">Base unit</label>
+          <select class="form-select" id="base_unit" name="base_unit" <%= in_use ? 'disabled' : '' %>>
+            <option value="piece" <%= unit_type === 'COUNT' ? 'selected' : '' %>>piece</option>
+            <option value="gram" <%= unit_type === 'WEIGHT' ? 'selected' : '' %>>gram</option>
+          </select>
+          <div class="invalid-feedback"></div>
+          <div class="form-text">COUNT uses piece, WEIGHT uses gram.</div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="conversion_factor">Conversion factor</label>
+          <input type="number" class="form-control" id="conversion_factor" name="conversion_factor" min="1" max="1000000" step="1" value="<%= target ? target.conversion_factor : 1 %>" <%= in_use ? 'disabled' : '' %>>
+          <div class="invalid-feedback"></div>
+          <div class="form-text">Base units in one selling unit (KG = 1000).</div>
+        </div>
+        <div class="col-md-3 d-flex align-items-center">
+          <div class="form-check">
+            <input class="form-check-input" type="checkbox" id="allow_decimal" name="allow_decimal" <%= target && target.allow_decimal ? 'checked' : '' %> <%= in_use || unit_type === 'COUNT' ? 'disabled' : '' %>>
+            <label class="form-check-label" for="allow_decimal">Allow decimal input</label>
+            <div class="invalid-feedback"></div>
+          </div>
+        </div>
+        <% if (!target) { %>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="is_active" name="is_active" checked>
+              <label class="form-check-label" for="is_active">Active</label>
+            </div>
+          </div>
+        <% } %>
+      </div>
+      <div class="origin-form-footer">
+        <a class="btn btn-sm btn-outline-secondary" href="/unit_list">Cancel</a>
+        <button type="submit" class="btn btn-sm btn-origin">Save</button>
+      </div>
+    </form>
+<%- include('../partials/layout_end') %>

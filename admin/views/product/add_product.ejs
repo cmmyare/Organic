@@ -1,0 +1,101 @@
+<%- include('../partials/layout_start') %>
+<% const selected_unit = target ? units.find((unit) => String(unit._id) === String(target.selling_unit_id)) : null; %>
+<% const base_label = selected_unit ? (selected_unit.base_unit === 'gram' ? 'grams' : 'pieces') : 'base units'; %>
+    <div class="origin-form-header">
+      <h1><%= title %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/product_list">Back to list</a>
+    </div>
+
+    <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_product_details' : '/save_product_details' %>" data-redirect="/product_list" novalidate>
+      <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
+      <div class="row g-3">
+        <div class="col-md-5">
+          <label class="form-label" for="name_en">English name</label>
+          <input class="form-control" id="name_en" name="name_en" maxlength="120" value="<%= target ? target.name_en : '' %>" placeholder="Mango" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="name_so">Somali name</label>
+          <input class="form-control" id="name_so" name="name_so" maxlength="120" value="<%= target ? target.name_so : '' %>" placeholder="Cambe" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="sku">SKU</label>
+          <input class="form-control text-uppercase" id="sku" name="sku" maxlength="40" value="<%= target ? target.sku : '' %>" placeholder="FRT-MANGO" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="category_id">Category</label>
+          <select class="form-select" id="category_id" name="category_id">
+            <option value="">Choose…</option>
+            <% categories.forEach((category) => { %>
+              <option value="<%= category._id %>" <%= target && String(target.category_id) === String(category._id) ? 'selected' : '' %>><%= category.name_en %><%= category.is_active === false ? ' · inactive' : '' %></option>
+            <% }) %>
+          </select>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="selling_unit_id">Selling unit</label>
+          <select class="form-select" id="selling_unit_id" name="selling_unit_id">
+            <option value="" data-base="base units">Choose…</option>
+            <% units.forEach((unit) => { %>
+              <option value="<%= unit._id %>" data-base="<%= unit.base_unit === 'gram' ? 'grams' : 'pieces' %>" <%= target && String(target.selling_unit_id) === String(unit._id) ? 'selected' : '' %>><%= unit.code %> · <%= unit.name_en %> (1 <%= unit.code %> = <%= unit.conversion_factor %> <%= unit.base_unit %>)<%= unit.is_active === false ? ' · inactive' : '' %></option>
+            <% }) %>
+          </select>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="minimum_qty_base">Minimum quantity (<span class="js_base_label"><%= base_label %></span>)</label>
+          <input type="number" class="form-control" id="minimum_qty_base" name="minimum_qty_base" min="1" step="1" value="<%= target ? target.minimum_qty_base : '' %>" placeholder="500">
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="increment_qty_base">Quantity increment (<span class="js_base_label"><%= base_label %></span>)</label>
+          <input type="number" class="form-control" id="increment_qty_base" name="increment_qty_base" min="1" step="1" value="<%= target ? target.increment_qty_base : '' %>" placeholder="500">
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label" for="low_stock_threshold_base">Low stock threshold (<span class="js_base_label"><%= base_label %></span>)</label>
+          <input type="number" class="form-control" id="low_stock_threshold_base" name="low_stock_threshold_base" min="0" step="1" value="<%= target ? target.low_stock_threshold_base : 0 %>">
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-12 form-text mt-1">Quantities are whole base units: grams for weight units (1 kg = 1000), pieces for count units. Example: potato by KG, minimum 500, increment 500 = 0.5 kg steps.</div>
+        <div class="col-md-6">
+          <label class="form-label" for="description">Description</label>
+          <textarea class="form-control" id="description" name="description" rows="3" maxlength="1000"><%= target && target.description ? target.description : '' %></textarea>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="storage_guidance">Storage guidance</label>
+          <textarea class="form-control" id="storage_guidance" name="storage_guidance" rows="3" maxlength="500"><%= target && target.storage_guidance ? target.storage_guidance : '' %></textarea>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-12">
+          <span class="form-label d-block">Order types</span>
+          <% [['allow_one_time_order', 'One-time orders'], ['allow_recurring_order', 'Recurring orders'], ['allow_business_order', 'Business orders']].forEach(([name, label]) => { %>
+            <div class="form-check form-check-inline">
+              <input class="form-check-input" type="checkbox" id="<%= name %>" name="<%= name %>" <%= !target || target[name] ? 'checked' : '' %>>
+              <label class="form-check-label" for="<%= name %>"><%= label %></label>
+            </div>
+          <% }) %>
+        </div>
+        <div class="col-12">
+          <span class="form-label d-block">Product image</span>
+          <div class="alert alert-secondary small mb-0">Image upload is blocked: S3-compatible storage credentials are not configured yet.</div>
+        </div>
+        <% if (!target) { %>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="is_active" name="is_active" checked>
+              <label class="form-check-label" for="is_active">Active</label>
+            </div>
+          </div>
+        <% } %>
+      </div>
+      <div class="origin-form-footer">
+        <a class="btn btn-sm btn-outline-secondary" href="/product_list">Cancel</a>
+        <button type="submit" class="btn btn-sm btn-origin">Save</button>
+      </div>
+    </form>
+<%- include('../partials/layout_end') %>

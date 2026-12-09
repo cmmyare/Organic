@@ -1,0 +1,133 @@
+import mongoose from 'mongoose';
+import { Warehouse } from '../../shared/models/warehouse.js';
+import { ActivityLog } from '../../shared/models/activity_log.js';
+
+const page_size = 20;
+const warehouse_fields = 'name code address city contact_name contact_phone description is_active';
+const code_pattern = /^[A-Z0-9][A-Z0-9_-]{1,19}$/;
+const phone_pattern = /^\+?[0-9 ]{7,20}$/;
+
+export async function list_warehouse(req, res) {
+  const input = { ...req.query, ...req.body };
+  const q = String(input.q || '').trim().slice(0, 100);
+  const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
+  const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
+
+  const filter = {};
+  if (q) {
+    const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = [{ name: pattern }, { code: pattern }, { city: pattern }];
+  }
+  if (status) filter.is_active = status === '1';
+
+  const [warehouses, total] = await Promise.all([
+    Warehouse.find(filter).select(`${warehouse_fields} created_at`).sort({ name: 1 }).skip((page - 1) * page_size).limit(page_size).lean(),
+    Warehouse.countDocuments(filter),
+  ]);
+  return res.render('warehouse/warehouse_list', {
+    title: 'Warehouse List', warehouses, filters: { q, status }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+  });
+}
+
+export function add_warehouse(req, res) {
+  return res.render('warehouse/add_warehouse', { title: 'Add Warehouse', active_url: '/warehouse_list', target: null });
+}
+
+export async function edit_warehouse(req, res) {
+  const id = String(req.body.id || '');
+  const target = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select(warehouse_fields).lean() : null;
+  if (!target) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Warehouse not found.' });
+  return res.render('warehouse/add_warehouse', { title: 'Edit Warehouse', active_url: '/warehouse_list', target });
+}
+
+export async function save_warehouse_details(req, res) {
+  const body = req.body || {};
+  const values = {
+    name: String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100),
+    code: String(body.code || '').trim().toUpperCase(),
+    address: String(body.address || '').trim().slice(0, 300) || null,
+    city: String(body.city || '').trim().slice(0, 100) || null,
+    contact_name: String(body.contact_name || '').trim().slice(0, 100) || null,
+    contact_phone: String(body.contact_phone || '').trim() || null,
+    description: String(body.description || '').trim().slice(0, 500) || null,
+    is_active: body.is_active === undefined ? true : body.is_active === true || body.is_active === 'true' || body.is_active === '1',
+  };
+
+  const fields = {};
+  if (!values.name) fields.name = 'Enter the warehouse name.';
+  if (!code_pattern.test(values.code)) fields.code = 'Use 2-20 capital letters, digits, - or _.';
+  else if (await Warehouse.exists({ code: values.code })) fields.code = 'Another warehouse already uses this code.';
+  if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
+  if (Object.keys(fields).length) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
+  }
+
+  let warehouse;
+  try {
+    warehouse = await Warehouse.create(values);
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'Another warehouse already uses this code.' }, request_id: req.id });
+  }
+  await ActivityLog.create({
+    admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_created', target_type: 'warehouse', target_id: warehouse._id,
+    before: null, after: values, request_id: req.id,
+  });
+  return res.status(201).json({ success: true, data: { id: String(warehouse._id) } });
+}
+
+export async function update_warehouse_details(req, res) {
+  const body = req.body || {};
+  const id = String(body.id || '');
+  const before = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select(warehouse_fields).lean() : null;
+  if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Warehouse not found.' }, request_id: req.id });
+
+  const values = {
+    name: String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100),
+    code: String(body.code || '').trim().toUpperCase(),
+    address: String(body.address || '').trim().slice(0, 300) || null,
+    city: String(body.city || '').trim().slice(0, 100) || null,
+    contact_name: String(body.contact_name || '').trim().slice(0, 100) || null,
+    contact_phone: String(body.contact_phone || '').trim() || null,
+    description: String(body.description || '').trim().slice(0, 500) || null,
+  };
+
+  const fields = {};
+  if (!values.name) fields.name = 'Enter the warehouse name.';
+  if (!code_pattern.test(values.code)) fields.code = 'Use 2-20 capital letters, digits, - or _.';
+  else if (await Warehouse.exists({ code: values.code, _id: { $ne: before._id } })) fields.code = 'Another warehouse already uses this code.';
+  if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
+  if (Object.keys(fields).length) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
+  }
+
+  try {
+    await Warehouse.updateOne({ _id: before._id }, { $set: values });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'Another warehouse already uses this code.' }, request_id: req.id });
+  }
+  await ActivityLog.create({
+    admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_updated', target_type: 'warehouse', target_id: before._id,
+    before, after: values, request_id: req.id,
+  });
+  return res.json({ success: true, data: { id } });
+}
+
+export async function update_warehouse_status(req, res) {
+  const id = String(req.body?.id || '');
+  const value = String(req.body?.is_active);
+  const before = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select('is_active').lean() : null;
+  if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Warehouse not found.' }, request_id: req.id });
+  if (value !== 'true' && value !== 'false') {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid status.', fields: { is_active: 'Choose active or inactive.' } }, request_id: req.id });
+  }
+
+  const is_active = value === 'true';
+  await Warehouse.updateOne({ _id: before._id }, { $set: { is_active } });
+  await ActivityLog.create({
+    admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_status_changed', target_type: 'warehouse', target_id: before._id,
+    before: { is_active: before.is_active }, after: { is_active }, request_id: req.id,
+  });
+  return res.json({ success: true, data: { id, is_active } });
+}

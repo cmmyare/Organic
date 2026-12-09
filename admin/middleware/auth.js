@@ -14,6 +14,21 @@ export const action_routes = {
   '/update_menu_details': '/edit_menu',
   '/update_menu_status': '/edit_menu',
   '/get_menu_by_ids': '/menu_list',
+  '/save_category_details': '/add_category',
+  '/update_category_details': '/edit_category',
+  '/update_category_status': '/edit_category',
+  '/save_unit_details': '/add_unit',
+  '/update_unit_details': '/edit_unit',
+  '/update_unit_status': '/edit_unit',
+  '/save_warehouse_details': '/add_warehouse',
+  '/update_warehouse_details': '/edit_warehouse',
+  '/update_warehouse_status': '/edit_warehouse',
+  '/save_storage_zone_details': '/add_storage_zone',
+  '/update_storage_zone_details': '/edit_storage_zone',
+  '/update_storage_zone_status': '/edit_storage_zone',
+  '/save_product_details': '/add_product',
+  '/update_product_details': '/edit_product',
+  '/update_product_status': '/edit_product',
 };
 
 export function csrf_protect(req, res, next) {

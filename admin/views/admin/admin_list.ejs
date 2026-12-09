@@ -1,18 +1,14 @@
-<%- include('../partials/head') %>
-<%- include('../partials/topbar') %>
-<div class="origin-shell">
-  <%- include('../partials/sidebar') %>
-  <main class="origin-main">
-    <h1 class="h4 mb-3">Admin List</h1>
-    <div class="text-center mb-3"><a class="btn btn-origin" href="/add_admin">Add Admin</a></div>
+<%- include('../partials/layout_start') %>
+    <h1 class="visually-hidden">Admin List</h1>
+    <div class="origin-page-actions"><a class="btn btn-origin" href="/add_admin">Add Admin</a></div>
 
-    <form method="get" action="/admin_lists" class="card origin-card mb-3">
-      <div class="card-body row g-2 align-items-end">
-        <div class="col-md-5">
+    <form method="get" action="/admin_lists" class="origin-panel origin-filters">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6">
           <label class="form-label small mb-1" for="q">Search</label>
           <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Name, email or phone">
         </div>
-        <div class="col-6 col-md-2">
+        <div class="col-6 col-md-3">
           <label class="form-label small mb-1" for="status">Status</label>
           <select class="form-select form-select-sm" id="status" name="status">
             <option value="">All</option>
@@ -28,18 +24,18 @@
             <option value="1" <%= filters.type === '1' ? 'selected' : '' %>>Sub Admin</option>
           </select>
         </div>
-        <div class="col-md-2"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
+        <div class="col-12"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
       </div>
     </form>
 
     <div id="page_alert" class="alert d-none" role="alert"></div>
     <%- include('../partials/pagination', { base_url: '/admin_lists' }) %>
 
-    <div class="card origin-card">
+    <div class="origin-table-wrap">
       <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle mb-0 origin-table">
+        <table class="table table-sm table-hover align-middle origin-table">
           <thead>
-            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Type</th><th>Status</th><th>Last Login</th><th>Permissions</th><th>Created At</th><th class="text-end">Action</th></tr>
+            <tr><th>Name</th><th>Email</th><th>Phone</th><th>Type</th><th>Status</th><th>Last Login</th><th>Permissions</th><th>Created At</th><th>Action</th></tr>
           </thead>
           <tbody>
             <% if (!admins.length) { %>
@@ -51,13 +47,13 @@
                 <td><%= row.email_normalized %></td>
                 <td><%= row.phone || '—' %></td>
                 <td><%= row.type === 0 ? 'Admin' : 'Sub Admin' %></td>
-                <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? '✓ Active' : '✗ Inactive' %></span></td>
+                <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
                 <td class="text-nowrap"><%= format_date(row.last_login_at) %></td>
                 <td><%= row.type === 0 ? 'All menus' : `${grants.length} menu${grants.length === 1 ? '' : 's'}` %></td>
                 <td class="text-nowrap"><%= format_date(row.created_at) %></td>
-                <td class="text-end">
+                <td>
                   <div class="dropdown">
-                    <button class="btn btn-sm btn-outline-secondary dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+                    <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
                     <ul class="dropdown-menu dropdown-menu-end">
                       <li>
                         <form method="post" action="/edit_admin" class="m-0">
@@ -81,8 +77,6 @@
         </table>
       </div>
     </div>
-  </main>
-</div>
 
 <div class="modal fade" id="password_modal" tabindex="-1" aria-labelledby="password_modal_title" aria-hidden="true">
   <div class="modal-dialog">
@@ -119,4 +113,4 @@
     </div>
   </div>
 </div>
-<%- include('../partials/foot') %>
+<%- include('../partials/layout_end') %>

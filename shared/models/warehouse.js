@@ -1,0 +1,19 @@
+import mongoose from 'mongoose';
+
+const warehouse_schema = new mongoose.Schema(
+  {
+    name: { type: String, required: true, trim: true, maxlength: 100 },
+    code: { type: String, required: true, uppercase: true, trim: true, match: /^[A-Z0-9][A-Z0-9_-]{1,19}$/ },
+    address: { type: String, trim: true, default: null, maxlength: 300 },
+    city: { type: String, trim: true, default: null, maxlength: 100 },
+    contact_name: { type: String, trim: true, default: null, maxlength: 100 },
+    contact_phone: { type: String, trim: true, default: null, maxlength: 20 },
+    description: { type: String, trim: true, default: null, maxlength: 500 },
+    is_active: { type: Boolean, default: true },
+  },
+  { collection: 'warehouses', timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } },
+);
+
+warehouse_schema.index({ code: 1 }, { unique: true });
+
+export const Warehouse = mongoose.model('warehouse', warehouse_schema);

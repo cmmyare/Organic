@@ -1,24 +1,33 @@
 <% const highlight = typeof active_url === 'undefined' ? current_path : active_url; %>
+<% const is_active = (url) => Boolean(url) && (highlight === url || highlight.startsWith(url + '/')); %>
 <aside class="offcanvas-lg offcanvas-start origin-sidebar" tabindex="-1" id="origin_sidebar" aria-label="Main menu">
   <div class="offcanvas-header d-lg-none">
-    <span class="fw-bold">Menu</span>
+    <span class="origin-brand"><%= brand.name %></span>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" data-bs-target="#origin_sidebar" aria-label="Close"></button>
   </div>
   <div class="offcanvas-body p-0">
-    <ul class="nav flex-column w-100 py-2">
+    <ul class="origin-nav">
       <% menu_tree.forEach((parent) => { %>
-        <li class="nav-item">
-          <% if (parent.url) { %>
-            <a class="nav-link <%= (highlight === parent.url || highlight.startsWith(parent.url + '/')) ? 'active' : '' %>" href="<%= parent.url %>" <%= (highlight === parent.url || highlight.startsWith(parent.url + '/')) ? 'aria-current=page' : '' %>><%= parent.title %></a>
+        <% const icon = parent.icon || 'dot'; %>
+        <li>
+          <% if (!parent.children.length) { %>
+            <a class="nav-link origin-nav-parent <%= is_active(parent.url) ? 'active' : '' %>" href="<%= parent.url %>" <%= is_active(parent.url) ? 'aria-current=page' : '' %>>
+              <svg class="origin-icon" aria-hidden="true"><use href="/public/images/icons.svg#i-<%= icon %>"></use></svg>
+              <span><%= parent.title %></span>
+            </a>
           <% } else { %>
-            <span class="nav-link origin-nav-group"><%= parent.title %></span>
-          <% } %>
-          <% if (parent.children.length) { %>
-            <ul class="nav flex-column">
+            <% const open = is_active(parent.url) || parent.children.some((child) => is_active(child.url)); %>
+            <button type="button" class="nav-link origin-nav-parent" data-bs-toggle="collapse" data-bs-target="#nav_<%= parent._id %>" aria-expanded="<%= open %>" aria-controls="nav_<%= parent._id %>">
+              <svg class="origin-icon" aria-hidden="true"><use href="/public/images/icons.svg#i-<%= icon %>"></use></svg>
+              <span><%= parent.title %></span>
+              <svg class="origin-icon origin-chevron" aria-hidden="true"><use href="/public/images/icons.svg#i-chevron-down"></use></svg>
+            </button>
+            <ul class="collapse <%= open ? 'show' : '' %>" id="nav_<%= parent._id %>">
+              <% if (parent.url) { %>
+                <li><a class="nav-link origin-nav-child <%= is_active(parent.url) ? 'active' : '' %>" href="<%= parent.url %>"><%= parent.title %></a></li>
+              <% } %>
               <% parent.children.forEach((child) => { %>
-                <li class="nav-item">
-                  <a class="nav-link origin-nav-child <%= (highlight === child.url || highlight.startsWith(child.url + '/')) ? 'active' : '' %>" href="<%= child.url %>" <%= (highlight === child.url || highlight.startsWith(child.url + '/')) ? 'aria-current=page' : '' %>><%= child.title %></a>
-                </li>
+                <li><a class="nav-link origin-nav-child <%= is_active(child.url) ? 'active' : '' %>" href="<%= child.url %>" <%= is_active(child.url) ? 'aria-current=page' : '' %>><%= child.title %></a></li>
               <% }) %>
             </ul>
           <% } %>

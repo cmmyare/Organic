@@ -61,15 +61,15 @@ after(async () => {
   await mongoose.disconnect();
 });
 
-test('menu initialization is idempotent and creates only the Day 03 menus', async () => {
+test('menu initialization is idempotent and creates only menus for implemented pages', async () => {
   const first = await seed_menus();
-  assert.equal(first.created, 9);
+  assert.equal(first.created, 27);
   const second = await seed_menus();
   assert.equal(second.created, 0, 'second run creates nothing');
-  assert.equal(await Menu.countDocuments(), 9);
-  assert.equal(await Menu.countDocuments({ is_hidden: true }), 4, 'add/edit pages are hidden additional menus');
+  assert.equal(await Menu.countDocuments(), 27);
+  assert.equal(await Menu.countDocuments({ is_hidden: true }), 15, 'add/edit/detail pages are hidden additional menus');
   const visible = (await Menu.find({ is_hidden: false }).select('title').lean()).map((menu) => menu.title).sort();
-  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Dashboard', 'Menu List']);
+  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Dashboard', 'Inventory', 'Menu List', 'Product List', 'Products', 'Storage Zones', 'Units', 'Warehouses']);
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = String(menu._id);
   ids.administration = String((await Menu.findOne({ title: 'Administration' }).lean())._id);
 });
@@ -197,8 +197,8 @@ test('type 1 sidebar and access: only granted menus, their parents, and hidden g
   const res = await clerk.agent.get('/dashboard');
   assert.match(res.text, /href="\/sales_report"/);
   assert.match(res.text, /href="\/activity_logs"/);
-  assert.match(res.text, /origin-nav-group">Reports</, 'parent of a granted child is shown');
-  assert.match(res.text, /origin-nav-group">Administration</);
+  assert.match(res.text, /data-bs-toggle="collapse"[^>]*>\s*<svg[^]*?<span>Reports<\/span>/, 'parent of a granted child is shown');
+  assert.match(res.text, /data-bs-toggle="collapse"[^>]*>\s*<svg[^]*?<span>Administration<\/span>/);
   assert.doesNotMatch(res.text, /href="\/admin_lists"/);
   assert.doesNotMatch(res.text, /href="\/menu_list"/);
   assert.doesNotMatch(res.text, /href="\/sales_export"/, 'hidden menu not in sidebar');

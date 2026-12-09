@@ -1,33 +1,32 @@
-<%- include('../partials/head') %>
-<%- include('../partials/topbar') %>
-<div class="origin-shell">
-  <%- include('../partials/sidebar') %>
-  <main class="origin-main">
-    <h1 class="h4 mb-3">Activity Logs</h1>
+<%- include('../partials/layout_start') %>
+    <h1 class="visually-hidden">Activity Logs</h1>
 
-    <form method="get" action="/activity_logs" class="card origin-card mb-3">
-      <div class="card-body row g-2 align-items-end">
+    <form method="get" action="/activity_logs" class="origin-panel origin-filters">
+      <div class="row g-2 align-items-end">
         <div class="col-md-6">
           <label class="form-label small mb-1" for="q">Search</label>
           <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Action or admin name">
         </div>
-        <div class="col-md-4">
+        <div class="col-md-6">
           <label class="form-label small mb-1" for="target_type">Record</label>
           <select class="form-select form-select-sm" id="target_type" name="target_type">
             <option value="">All</option>
             <option value="admin" <%= filters.target_type === 'admin' ? 'selected' : '' %>>Admin</option>
             <option value="menu" <%= filters.target_type === 'menu' ? 'selected' : '' %>>Menu</option>
+            <% [["category", "Category"], ["unit", "Unit"], ["warehouse", "Warehouse"], ["storage_zone", "Storage Zone"], ["product", "Product"]].forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.target_type === value ? "selected" : "" %>><%= label %></option>
+            <% }) %>
           </select>
         </div>
-        <div class="col-md-2"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
+        <div class="col-12"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
       </div>
     </form>
 
     <%- include('../partials/pagination', { base_url: '/activity_logs' }) %>
 
-    <div class="card origin-card">
+    <div class="origin-table-wrap">
       <div class="table-responsive">
-        <table class="table table-sm table-hover align-middle mb-0 origin-table">
+        <table class="table table-sm table-hover align-middle origin-table">
           <thead><tr><th>Date</th><th>Admin</th><th>Action</th><th>Record</th><th>Changes</th></tr></thead>
           <tbody>
             <% if (!logs.length) { %>
@@ -54,6 +53,4 @@ after: <%= JSON.stringify(log.after, null, 1) %></pre>
         </table>
       </div>
     </div>
-  </main>
-</div>
-<%- include('../partials/foot') %>
+<%- include('../partials/layout_end') %>

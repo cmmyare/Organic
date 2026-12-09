@@ -1,0 +1,45 @@
+<%- include('../partials/layout_start') %>
+    <div class="origin-form-header">
+      <h1><%= title %></h1>
+      <a class="btn btn-sm btn-outline-secondary" href="/category_list">Back to list</a>
+    </div>
+
+    <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_category_details' : '/save_category_details' %>" data-redirect="/category_list" novalidate>
+      <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
+      <div class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label" for="name_en">English name</label>
+          <input class="form-control" id="name_en" name="name_en" maxlength="100" value="<%= target ? target.name_en : '' %>" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label" for="name_so">Somali name</label>
+          <input class="form-control" id="name_so" name="name_so" maxlength="100" value="<%= target ? target.name_so : '' %>" required>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-9">
+          <label class="form-label" for="description">Description</label>
+          <textarea class="form-control" id="description" name="description" rows="2" maxlength="500"><%= target && target.description ? target.description : '' %></textarea>
+          <div class="invalid-feedback"></div>
+        </div>
+        <div class="col-md-3">
+          <label class="form-label" for="sort_order">Sort order</label>
+          <input type="number" class="form-control" id="sort_order" name="sort_order" min="0" max="9999" step="1" value="<%= target ? target.sort_order : 0 %>">
+          <div class="invalid-feedback"></div>
+        </div>
+        <% if (!target) { %>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="is_active" name="is_active" checked>
+              <label class="form-check-label" for="is_active">Active</label>
+            </div>
+          </div>
+        <% } %>
+      </div>
+      <div class="origin-form-footer">
+        <a class="btn btn-sm btn-outline-secondary" href="/category_list">Cancel</a>
+        <button type="submit" class="btn btn-sm btn-origin">Save</button>
+      </div>
+    </form>
+<%- include('../partials/layout_end') %>

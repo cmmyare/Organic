@@ -228,7 +228,7 @@ export async function reset_admin_password(req, res) {
 export async function list_activity_logs(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 50);
-  const target_type = ['admin', 'menu'].includes(String(input.target_type)) ? String(input.target_type) : '';
+  const target_type = ['admin', 'menu', 'category', 'unit', 'warehouse', 'storage_zone', 'product'].includes(String(input.target_type)) ? String(input.target_type) : '';
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
 
   const filter = {};

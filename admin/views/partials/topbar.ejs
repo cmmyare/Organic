@@ -1,19 +1,39 @@
-<nav class="navbar origin-topbar px-3">
-  <a class="navbar-brand d-flex align-items-center gap-2" href="/dashboard">
-    <img src="/public/images/logo.svg" alt="" width="28" height="28">
-    <span class="fw-bold"><%= brand.name %></span>
-    <span class="small opacity-75 d-none d-md-inline">Admin</span>
-  </a>
-  <div class="d-flex align-items-center gap-2">
+<header class="origin-header">
+  <div class="origin-header-start d-flex align-items-center gap-2">
+    <a class="origin-brand" href="/dashboard">
+      <img src="/public/images/logo.svg" alt="" width="26" height="26">
+      <span><%= brand.name %></span>
+    </a>
     <% if (admin) { %>
-      <span class="small d-none d-sm-inline"><%= admin.name %></span>
-      <form method="post" action="/logout" class="m-0">
-        <input type="hidden" name="_csrf" value="<%= csrf_token %>">
-        <button type="submit" class="btn btn-sm btn-outline-light">Sign out</button>
-      </form>
-      <button class="btn btn-sm btn-outline-light d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#origin_sidebar" aria-controls="origin_sidebar">
-        Menu
+      <button type="button" class="origin-icon-btn js_sidebar_toggle" aria-controls="origin_sidebar" aria-label="Toggle menu">
+        <svg class="origin-icon" aria-hidden="true"><use href="/public/images/icons.svg#i-menu"></use></svg>
       </button>
     <% } %>
   </div>
-</nav>
+  <div class="ms-auto d-flex align-items-center gap-2">
+    <button type="button" class="origin-icon-btn js_theme_toggle" aria-label="Toggle light or dark mode">
+      <svg class="origin-icon origin-theme-moon" aria-hidden="true"><use href="/public/images/icons.svg#i-moon"></use></svg>
+      <svg class="origin-icon origin-theme-sun" aria-hidden="true"><use href="/public/images/icons.svg#i-sun"></use></svg>
+    </button>
+    <% if (admin) { %>
+      <div class="dropdown">
+        <button class="origin-profile dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+          <span class="origin-avatar"><svg class="origin-icon" aria-hidden="true"><use href="/public/images/icons.svg#i-person"></use></svg></span>
+          <span class="d-none d-sm-inline"><%= admin.name %></span>
+        </button>
+        <ul class="dropdown-menu dropdown-menu-end">
+          <li><span class="dropdown-item-text small"><strong><%= admin.name %></strong><br><span class="text-secondary"><%= admin.email_normalized %> · <%= admin.type === 0 ? 'Admin' : 'Sub Admin' %></span></span></li>
+          <li><hr class="dropdown-divider"></li>
+          <li>
+            <form method="post" action="/logout" class="m-0">
+              <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+              <button type="submit" class="dropdown-item d-flex align-items-center gap-2">
+                <svg class="origin-icon" aria-hidden="true"><use href="/public/images/icons.svg#i-logout"></use></svg> Logout
+              </button>
+            </form>
+          </li>
+        </ul>
+      </div>
+    <% } %>
+  </div>
+</header>

@@ -120,3 +120,29 @@ $(document).on('click', '.js_view_permissions', function () {
     })
     .fail(function () { $list.empty().append($('<li>').text('Could not load permissions.')); });
 });
+
+$(document).on('click', '.js_theme_toggle', function () {
+  var theme = document.documentElement.getAttribute('data-bs-theme') === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-bs-theme', theme);
+  try { localStorage.setItem('origin_admin_theme', theme); } catch { return; }
+});
+
+$(document).on('click', '.js_sidebar_toggle', function () {
+  if (window.matchMedia('(min-width: 992px)').matches) {
+    var collapsed = document.documentElement.classList.toggle('origin-sidebar-collapsed');
+    try { localStorage.setItem('origin_admin_sidebar', collapsed ? 'collapsed' : 'open'); } catch { return; }
+  } else {
+    bootstrap.Offcanvas.getOrCreateInstance(document.getElementById('origin_sidebar')).toggle();
+  }
+});
+
+$(document).on('change', '#unit_type', function () {
+  var count = $(this).val() === 'COUNT';
+  $('#base_unit').val(count ? 'piece' : 'gram');
+  $('#allow_decimal').prop('disabled', count);
+  if (count) $('#allow_decimal').prop('checked', false);
+});
+
+$(document).on('change', '#selling_unit_id', function () {
+  $('.js_base_label').text($(this).find('option:selected').data('base') || 'base units');
+});

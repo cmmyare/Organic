@@ -1,0 +1,76 @@
+<%- include('../partials/layout_start') %>
+    <h1 class="visually-hidden">Unit List</h1>
+    <div class="origin-page-actions"><a class="btn btn-origin" href="/add_unit">Add Unit</a></div>
+
+    <form method="get" action="/unit_list" class="origin-panel origin-filters">
+      <div class="row g-2 align-items-end">
+        <div class="col-md-6">
+          <label class="form-label small mb-1" for="q">Search</label>
+          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Name or code">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="unit_type">Unit type</label>
+          <select class="form-select form-select-sm" id="unit_type" name="unit_type">
+            <option value="">All</option>
+            <option value="COUNT" <%= filters.unit_type === 'COUNT' ? 'selected' : '' %>>COUNT</option>
+            <option value="WEIGHT" <%= filters.unit_type === 'WEIGHT' ? 'selected' : '' %>>WEIGHT</option>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="status">Status</label>
+          <select class="form-select form-select-sm" id="status" name="status">
+            <option value="">All</option>
+            <option value="1" <%= filters.status === '1' ? 'selected' : '' %>>Active</option>
+            <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
+          </select>
+        </div>
+        <div class="col-12"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
+      </div>
+    </form>
+
+    <div id="page_alert" class="alert d-none" role="alert"></div>
+    <%- include('../partials/pagination', { base_url: '/unit_list' }) %>
+
+    <div class="origin-table-wrap">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle origin-table">
+          <thead>
+            <tr><th>Code</th><th>English Name</th><th>Somali Name</th><th>Type</th><th>Decimal</th><th>Base Unit</th><th>Conversion</th><th>Status</th><th>Created At</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            <% if (!units.length) { %>
+              <tr><td colspan="10" class="text-center text-secondary py-4">No units found.</td></tr>
+            <% } %>
+            <% units.forEach((row) => { %>
+              <tr>
+                <td class="text-nowrap"><strong><%= row.code %></strong></td>
+                <td><%= row.name_en %></td>
+                <td><%= row.name_so %></td>
+                <td><%= row.unit_type %></td>
+                <td><%= row.allow_decimal ? 'Yes' : 'No' %></td>
+                <td><%= row.base_unit %></td>
+                <td class="text-nowrap">1 <%= row.code %> = <%= row.conversion_factor %> <%= row.base_unit %><%= row.conversion_factor === 1 ? '' : 's' %></td>
+                <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
+                <td class="text-nowrap"><%= format_date(row.created_at) %></td>
+                <td>
+                  <div class="dropdown">
+                    <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      <li>
+                        <form method="post" action="/edit_unit" class="m-0">
+                          <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+                          <input type="hidden" name="id" value="<%= row._id %>">
+                          <button type="submit" class="dropdown-item">Edit</button>
+                        </form>
+                      </li>
+                      <li><button type="button" class="dropdown-item js_post_action" data-url="/update_unit_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= row.is_active ? 'false' : 'true' %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li>
+                    </ul>
+                  </div>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+<%- include('../partials/layout_end') %>

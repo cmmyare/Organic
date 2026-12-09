@@ -45,6 +45,12 @@ adapters must be conspicuous.
 
 ## 02. Brand and interface system
 
+> **Revised 2026-12-08 (founder):** the tokens below are the ORIGIN brand for the customer app, driver app, public
+> website, packaging and marketing. The admin panel uses a separate navy/white/green operational theme (navy
+> `#0B2863`, action green `#198754`, page `#F3F6FC`, white header/sidebar, table head `#EDF1F7`, border `#DEE2E6`,
+> icons `#8DA0BF`, text `#344054`, active `#EAF2FF`) with light and dark modes. All admin sidebars are
+> database-driven; every management list page uses the standard compact list layout (see CLAUDE.md).
+
 Name ORIGIN; tagline *Quality begins at the source.*
 
 | Token | Hex | Use |
@@ -133,6 +139,11 @@ general/restricted access, direct URL, AJAX, role revocation, disabled account, 
 **Gate before business modules.**
 
 ## 05. Product catalog, units and pricing
+
+> **Implemented 2026-12-08 (Day 04/05):** categories (`name_en`, `name_so`, unique normalized names), units (`code`
+> unique, COUNT/WEIGHT, `base_unit` piece/gram, integer `conversion_factor`), warehouses and storage zones (see §06),
+> products (fields below; integer base quantities; minimum must be a multiple of the increment). Fish is not seeded.
+> Image upload is blocked until S3 credentials exist. Prices, procurement and stock are not part of this stage.
 
 Categories Fruits, Vegetables (Fish inactive). Units PCS, KG, BUNCH, BOX, BAG, PACK; category never implies unit.
 One selling unit per product; inventory base unit = grams for KG, integer count otherwise. Product: `name_en`,

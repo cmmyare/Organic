@@ -4,44 +4,84 @@ import { Admin } from '../../shared/models/admin.js';
 import { Menu } from '../../shared/models/menu.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
-const administration_children = [
-  { title: 'Admin List', url: '/admin_lists', icon: 'people', sort_order: 1 },
-  { title: 'Menu List', url: '/menu_list', icon: 'list', sort_order: 2 },
-  { title: 'Activity Logs', url: '/activity_logs', icon: 'clock-history', sort_order: 3 },
-  { title: 'Add Admin', url: '/add_admin', is_hidden: true, sort_order: 11 },
-  { title: 'Edit Admin', url: '/edit_admin', is_hidden: true, sort_order: 12 },
-  { title: 'Add Menu', url: '/add_menu', is_hidden: true, sort_order: 13 },
-  { title: 'Edit Menu', url: '/edit_menu', is_hidden: true, sort_order: 14 },
+const menu_groups = [
+  {
+    title: 'Administration',
+    icon: 'shield-lock',
+    sort_order: 90,
+    children: [
+      { title: 'Admin List', url: '/admin_lists', sort_order: 1 },
+      { title: 'Menu List', url: '/menu_list', sort_order: 2 },
+      { title: 'Activity Logs', url: '/activity_logs', sort_order: 3 },
+      { title: 'Add Admin', url: '/add_admin', is_hidden: true, sort_order: 11 },
+      { title: 'Edit Admin', url: '/edit_admin', is_hidden: true, sort_order: 12 },
+      { title: 'Add Menu', url: '/add_menu', is_hidden: true, sort_order: 13 },
+      { title: 'Edit Menu', url: '/edit_menu', is_hidden: true, sort_order: 14 },
+    ],
+  },
+  {
+    title: 'Products',
+    icon: 'box',
+    sort_order: 10,
+    children: [
+      { title: 'Categories', url: '/category_list', sort_order: 1 },
+      { title: 'Units', url: '/unit_list', sort_order: 2 },
+      { title: 'Product List', url: '/product_list', sort_order: 3 },
+      { title: 'Add Category', url: '/add_category', is_hidden: true, sort_order: 11 },
+      { title: 'Edit Category', url: '/edit_category', is_hidden: true, sort_order: 12 },
+      { title: 'Add Unit', url: '/add_unit', is_hidden: true, sort_order: 13 },
+      { title: 'Edit Unit', url: '/edit_unit', is_hidden: true, sort_order: 14 },
+      { title: 'Add Product', url: '/add_product', is_hidden: true, sort_order: 15 },
+      { title: 'Edit Product', url: '/edit_product', is_hidden: true, sort_order: 16 },
+      { title: 'Product Details', url: '/product_details', is_hidden: true, sort_order: 17 },
+    ],
+  },
+  {
+    title: 'Inventory',
+    icon: 'building',
+    sort_order: 20,
+    children: [
+      { title: 'Warehouses', url: '/warehouse_list', sort_order: 1 },
+      { title: 'Storage Zones', url: '/storage_zone_list', sort_order: 2 },
+      { title: 'Add Warehouse', url: '/add_warehouse', is_hidden: true, sort_order: 11 },
+      { title: 'Edit Warehouse', url: '/edit_warehouse', is_hidden: true, sort_order: 12 },
+      { title: 'Add Storage Zone', url: '/add_storage_zone', is_hidden: true, sort_order: 13 },
+      { title: 'Edit Storage Zone', url: '/edit_storage_zone', is_hidden: true, sort_order: 14 },
+    ],
+  },
 ];
 
 export async function seed_menus() {
   await Promise.all([Admin.createIndexes(), Menu.createIndexes(), ActivityLog.createIndexes()]);
   const options = { upsert: true, returnDocument: 'after', lean: true, includeResultMetadata: true };
   let created = 0;
+  let total = 1;
 
   const dashboard = await Menu.findOneAndUpdate(
     { url: '/dashboard' },
-    { $setOnInsert: { title: 'Dashboard', type: 'parent', url: '/dashboard', icon: 'speedometer', sort_order: 1 } },
+    { $setOnInsert: { title: 'Dashboard', type: 'parent', url: '/dashboard', icon: 'grid', sort_order: 1 } },
     options,
   );
   if (!dashboard.lastErrorObject.updatedExisting) created += 1;
 
-  const administration = await Menu.findOneAndUpdate(
-    { type: 'parent', title: 'Administration', parent_menu: null },
-    { $setOnInsert: { title: 'Administration', type: 'parent', icon: 'shield-lock', sort_order: 90 } },
-    options,
-  );
-  if (!administration.lastErrorObject.updatedExisting) created += 1;
-
-  for (const child of administration_children) {
-    const result = await Menu.findOneAndUpdate(
-      { url: child.url },
-      { $setOnInsert: { type: 'child', parent_menu: administration.value._id, ...child } },
+  for (const { children, ...group } of menu_groups) {
+    const parent = await Menu.findOneAndUpdate(
+      { type: 'parent', title: group.title, parent_menu: null },
+      { $setOnInsert: { type: 'parent', ...group } },
       options,
     );
-    if (!result.lastErrorObject.updatedExisting) created += 1;
+    if (!parent.lastErrorObject.updatedExisting) created += 1;
+    for (const child of children) {
+      const result = await Menu.findOneAndUpdate(
+        { url: child.url },
+        { $setOnInsert: { type: 'child', parent_menu: parent.value._id, ...child } },
+        options,
+      );
+      if (!result.lastErrorObject.updatedExisting) created += 1;
+    }
+    total += children.length + 1;
   }
-  return { created, total: administration_children.length + 2 };
+  return { created, total };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

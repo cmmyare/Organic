@@ -1,17 +1,12 @@
-<%- include('../partials/head') %>
-<%- include('../partials/topbar') %>
+<%- include('../partials/layout_start') %>
 <% const type = target ? target.type : 1; %>
 <% const parents = menus.filter((menu) => menu.type === 'parent'); %>
-<div class="origin-shell">
-  <%- include('../partials/sidebar') %>
-  <main class="origin-main">
-    <div class="d-flex justify-content-between align-items-center mb-3">
-      <h1 class="h4 mb-0"><%= title %></h1>
+    <div class="origin-form-header">
+      <h1><%= title %></h1>
       <a class="btn btn-sm btn-outline-secondary" href="/admin_lists">Back to list</a>
     </div>
 
-    <form class="card origin-card js_ajax_form" data-url="<%= target ? '/update_admin_details' : '/save_admin_details' %>" data-redirect="/admin_lists" novalidate>
-      <div class="card-body">
+    <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_admin_details' : '/save_admin_details' %>" data-redirect="/admin_lists" novalidate>
         <div class="form_alert alert alert-danger d-none" role="alert"></div>
         <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
 
@@ -82,12 +77,9 @@
           </div>
           <div class="invalid-feedback d-block js_menu_ids_error"></div>
         </section>
-      </div>
-      <div class="card-footer bg-transparent text-end">
-        <a class="btn btn-outline-secondary" href="/admin_lists">Cancel</a>
-        <button type="submit" class="btn btn-origin">Save</button>
+      <div class="origin-form-footer">
+        <a class="btn btn-sm btn-outline-secondary" href="/admin_lists">Cancel</a>
+        <button type="submit" class="btn btn-sm btn-origin">Save</button>
       </div>
     </form>
-  </main>
-</div>
-<%- include('../partials/foot') %>
+<%- include('../partials/layout_end') %>

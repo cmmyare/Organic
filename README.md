@@ -42,9 +42,19 @@ type 0 admin exists.
 npm run seed:menus
 ```
 
-Creates the sidebar menus (Dashboard; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit
-pages, plus the `admins`/`menus`/`activity_logs` indexes. Safe to run again: it only inserts menus that are missing.
+Creates the sidebar menus (Dashboard; Products → Categories, Units, Product List; Inventory → Warehouses, Storage
+Zones; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit/detail pages, plus the
+`admins`/`menus`/`activity_logs` indexes. Safe to run again: it only inserts menus that are missing.
 After that, manage menus and administrators from the admin panel (Administration).
+
+## Initial master data
+
+```powershell
+npm run seed:master_data
+```
+
+Creates categories Fruits and Vegetables and units PCS and KG (plus the catalog indexes). Safe to run again. Other
+units (BUNCH, BOX, BAG, PACK, G) are added from Products → Units.
 
 ## Run
 

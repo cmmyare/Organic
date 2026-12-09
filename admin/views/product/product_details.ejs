@@ -1,0 +1,37 @@
+<%- include('../partials/layout_start') %>
+<% const unit = product.selling_unit_id; %>
+    <div class="origin-form-header">
+      <h1><%= product.name_en %> <span class="small text-secondary"><%= product.sku %></span></h1>
+      <div class="d-flex gap-2">
+        <form method="post" action="/edit_product" class="m-0">
+          <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+          <input type="hidden" name="id" value="<%= product._id %>">
+          <button type="submit" class="btn btn-sm btn-origin">Edit</button>
+        </form>
+        <a class="btn btn-sm btn-outline-secondary" href="/product_list">Back to list</a>
+      </div>
+    </div>
+
+    <div class="origin-table-wrap">
+      <table class="table table-sm align-middle origin-table">
+        <tbody>
+          <tr><th class="w-25">English name</th><td><%= product.name_en %></td></tr>
+          <tr><th>Somali name</th><td><%= product.name_so %></td></tr>
+          <tr><th>SKU</th><td><%= product.sku %></td></tr>
+          <tr><th>Category</th><td><%= product.category_id ? product.category_id.name_en : '—' %><% if (product.category_id && !product.category_id.is_active) { %> <span class="badge text-bg-secondary">Inactive</span><% } %></td></tr>
+          <tr><th>Selling unit</th><td><% if (unit) { %><%= unit.code %> · <%= unit.name_en %> (<%= unit.unit_type %>, 1 <%= unit.code %> = <%= unit.conversion_factor %> <%= unit.base_unit %>)<% } else { %>—<% } %></td></tr>
+          <tr><th>Minimum quantity</th><td><%= format_qty(product.minimum_qty_base, unit) %> <span class="small text-secondary">(<%= product.minimum_qty_base %> <%= unit ? unit.base_unit : '' %>)</span></td></tr>
+          <tr><th>Quantity increment</th><td><%= format_qty(product.increment_qty_base, unit) %> <span class="small text-secondary">(<%= product.increment_qty_base %> <%= unit ? unit.base_unit : '' %>)</span></td></tr>
+          <tr><th>Low stock threshold</th><td><%= product.low_stock_threshold_base ? format_qty(product.low_stock_threshold_base, unit) : 'Not set' %></td></tr>
+          <tr><th>Order types</th><td><%= [product.allow_one_time_order && 'One-time', product.allow_recurring_order && 'Recurring', product.allow_business_order && 'Business'].filter(Boolean).join(', ') || 'None' %></td></tr>
+          <tr><th>Description</th><td><%= product.description || '—' %></td></tr>
+          <tr><th>Storage guidance</th><td><%= product.storage_guidance || '—' %></td></tr>
+          <tr><th>Image</th><td><%= product.image_key || 'No image (upload blocked until S3 credentials are configured)' %></td></tr>
+          <tr><th>Status</th><td><span class="<%= product.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= product.is_active ? 'Active' : 'Inactive' %></span></td></tr>
+          <tr><th>Created at</th><td><%= format_date(product.created_at) %></td></tr>
+          <tr><th>Updated at</th><td><%= format_date(product.updated_at) %></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="small text-secondary mt-2 mb-0">Registering a product does not create stock. Stock arrives through receiving (later stage).</p>
+<%- include('../partials/layout_end') %>

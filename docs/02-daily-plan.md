@@ -44,6 +44,16 @@ Each task ends with an acceptance test and documented blockers. Estimates, not p
 | Dec 30 Wed | 22 Integration / Both | Staging two domains + PM2 worker, smoke tests, authorization, duplicate orders, backup restore, device testing. |
 | Dec 31 Thu | 22 MVP signoff / Both | Critical fixes, release tag, demo, handoff guide, backlog, go/no-go. **Gate E.** |
 
+## Accelerated schedule (from Dec 08)
+
+Days 03–04 slipped (founder availability). From **Dec 08** the calendar is accelerated to keep the **Dec 31** MVP:
+
+| Date | Part | Task |
+|---|---|---|
+| Dec 07 | 03 Admin | Admin types 0/1, dynamic menus, admin management, activity logs (done late). |
+| Dec 08 | 04 Master data (**mandatory**) + 05 Products (**stretch**) | Admin redesign (navy/white/green, light/dark), categories, units, warehouses, storage zones; products if the mandatory scope is complete. |
+| Dec 09+ | 06 Pricing onward | Re-plan remaining parts against Dec 31 after founder review of Day 04/05. |
+
 ## Milestones
 
 - **Nov 29** secure admin framework, dynamic roles and menus.

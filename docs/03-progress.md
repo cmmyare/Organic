@@ -7,6 +7,59 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 | 2026-11-25 | 01 Foundation | DONE | 6db1399 + simplification; 29/29 tests, lint clean, live Atlas `organic` ready on both servers | — |
 | 2026-11-27 | 02 Auth | DONE | 40/40 tests, lint clean; founder signed in live (hosted Redis, `seed:admin`), dashboard shows mongo ✓ session_redis ✓ | Nov 28 · Part 03 RBAC |
 | 2026-12-07 | 03 Admin management & dynamic menus | IN REVIEW | 55/55 tests, lint clean; not committed (founder review first) | Founder: `seed:menus` on dev DB, manual browser check, then commit |
+| 2026-12-08 | Admin redesign + 04 Master data (mandatory) | IN REVIEW | 67/67 tests, lint clean; browser-checked on `organic_test`; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit |
+| 2026-12-08 | 05 Products (stretch) | IN REVIEW | Included in 67/67; image upload BLOCKED (no S3 credentials) | S3 credentials for image upload |
+
+---
+
+## 2026-12-08 · Admin redesign, Day 04 master data, Day 05 products · IN REVIEW
+
+**Scope:** admin interface redesign (navy/white/green, light/dark, sticky header, collapsible DB-driven sidebar,
+standard list layout), categories, units, warehouses, storage zones (mandatory), products (stretch). Accelerated
+calendar from Dec 08.
+
+**New files**
+- Models: `shared/models/{category,unit,warehouse,storage_zone,product}.js`
+- Routes/controllers: `admin/routes/{category,unit,warehouse,storage_zone,product}.js`, `admin/controllers/<same>_controller.js`
+- Views: `admin/views/{category,unit,warehouse,storage_zone}/{<x>_list,add_<x>}.ejs`, `admin/views/product/{product_list,add_product,product_details}.ejs`, `partials/{layout_start,layout_end}.ejs`
+- `admin/public/js/theme.js`, `admin/public/images/icons.svg`
+- `scripts/seed/seed_master_data.js` (+ `npm run seed:master_data`), `tests/integration/catalog.test.js` (12 tests)
+
+**Changed files**
+- `origin.css` (admin palette variables, dark mode), `admin.js` (theme/sidebar toggles, unit type and base-unit label helpers), partials `head`, `topbar` (header with profile dropdown + logout POST), `sidebar` (collapsible parents, auto-expanded active parent, icons), `pagination`
+- Admin List, Menu List, Activity Logs, Add/Edit Admin, Add/Edit Menu, dashboard, login, error pages → new layout
+- `middleware/auth.js` (`action_routes` for 15 new AJAX endpoints), `create_admin_app.js` (module routes, `format_qty`), `activity_log.js` (new target types), `admin_controller.js` (activity log filter), `seed_menus.js` (Products and Inventory groups)
+- `tests/integration/admin_management.test.js` (menu counts 27, new sidebar markup)
+
+**Database changes**
+- New collections + indexes: `categories` (unique `name_en_normalized`, `name_so_normalized`; `{is_active, sort_order}`), `units` (unique `code`), `warehouses` (unique `code`), `storage_zones` (unique `{warehouse_id, code}`), `products` (unique `sku`; `{category_id, is_active}`; `{selling_unit_id}`)
+- Indexes created by `npm run seed:master_data`; menus by `npm run seed:menus` (18 new menus, 11 hidden)
+
+**Pages** (all behind session; POST behind CSRF; grantable to Sub Admins through menus)
+- `/category_list`, `/add_category`, `POST /edit_category`; `/unit_list`, `/add_unit`, `POST /edit_unit`; `/warehouse_list`, `/add_warehouse`, `POST /edit_warehouse`; `/storage_zone_list`, `/add_storage_zone`, `POST /edit_storage_zone`; `/product_list`, `/add_product`, `POST /edit_product`, `/product_details`
+- AJAX: `/save_<x>_details` (→ `/add_<x>`), `/update_<x>_details`, `/update_<x>_status` (→ `/edit_<x>`)
+
+**Commands run and results**
+- Before: `npm test` 1st run 43/56 pass (13 failures from an Atlas connection stall), rerun 55/55; lint clean
+- After: `npm test` → 67 tests, 67 pass, 0 fail; `npm run lint` → no problems
+- First run of `catalog.test.js`: 11/12 (test data omitted `low_stock_threshold_base` on update; fixed in the test); one Day 03 assertion updated for the new sidebar markup
+- Browser check (throwaway server on `organic_test`, port 3011, generated test admin): dashboard, sidebar groups and icons, Product List layout, Action dropdown, dark mode + persistence across pages, sidebar collapse/expand, Add Product AJAX field error (1.5 PCS) and successful save, mobile 375 px offcanvas menu, Admin List in light mode
+
+**Acceptance (automated, `catalog.test.js`)**
+- Master data seed idempotent (4 then 0), no Fish; pages need a session
+- Category create/edit, normalized duplicate EN/SO names on create and edit, status, search/status filters
+- Unit create, duplicate code (case-insensitive), COUNT decimals rejected, wrong base unit, fractional factor
+- Warehouse create, duplicate code, field validation; storage zone: unknown/inactive warehouse, bad type, duplicate code per warehouse, activation blocked under inactive warehouse, inactive warehouse not offered, filters
+- Products: mango 1/1 PCS, potato 500/500 g; 1.5 pieces, off-grid increment, zero, inactive category, unknown unit, duplicate SKU rejected; list shows "1 PCS"/"1 kg"; details "500 g"/"20 kg"; no inventory collections created
+- Used unit: type/factor change rejected, rename allowed; product cannot be activated under an inactive category
+- Sub Admin: only granted menu in sidebar; ungranted pages 403 and AJAX 403 `FORBIDDEN`; hidden grant enables add page, edit still 403
+- CSRF required on all new POST endpoints; type 0 sidebar shows all modules with active parent expanded; inactive menu hidden
+- Activity log entries for create/update/status of every module with before/after and request ID; no secrets
+
+**Not verified / blocked**
+- Product image upload: BLOCKED (no S3-compatible credentials configured)
+- Dev `organic` database not seeded and real Redis sessions not exercised (founder manual check)
+- Prices, procurement, stock, warehouse transfers: not started (by design)
 
 ---
 
