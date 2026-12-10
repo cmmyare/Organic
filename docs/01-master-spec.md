@@ -144,6 +144,17 @@ general/restricted access, direct URL, AJAX, role revocation, disabled account, 
 > unique, COUNT/WEIGHT, `base_unit` piece/gram, integer `conversion_factor`), warehouses and storage zones (see §06),
 > products (fields below; integer base quantities; minimum must be a multiple of the increment). Fish is not seeded.
 > Image upload is blocked until S3 credentials exist. Prices, procurement and stock are not part of this stage.
+>
+> **Implemented 2026-12-09 (Day 05/06):** product management completed (search type, prices on the list, selling unit
+> locked once priced, quantities shown in the selling unit). Pricing: `product_prices` rows per product ×
+> `price_type` (RETAIL, WHOLESALE) × validity period (`effective_from` inclusive, `effective_to` exclusive/null),
+> `amount_cents` USD per selling unit, `previous_amount_cents`, `changed_by`, `change_reason`. Changes insert into the
+> timeline inside a transaction (no overlap, no deletes; scheduled prices don't affect today). Current price =
+> `get_current_prices` (shared/services/pricing.js), the single source; no cached price on products. Line totals =
+> `calculate_line_total_cents` (qty_base × cents ÷ conversion_factor, BigInt, rounded once half up): 3 mangoes × 50 =
+> 150; 1500 g potato × 100/kg = 150. Pages: Product Prices, Update Product Price (confirm dialog), Price History.
+> Permissions are menus (no `can_*` flags): `/update_product_price` is a separate hidden grant. Contract prices,
+> customer eligibility for wholesale, and order snapshots come with §07–§09.
 
 Categories Fruits, Vegetables (Fish inactive). Units PCS, KG, BUNCH, BOX, BAG, PACK; category never implies unit.
 One selling unit per product; inventory base unit = grams for KG, integer count otherwise. Product: `name_en`,
@@ -201,6 +212,12 @@ failed/return flow. Weight deviations need approved revised quote/refund. No aut
 Admin lists: All, Today, Pending, Preparing, Dispatch, Completed, Exceptions.
 
 ## 09. Recurring schedules and pricing
+
+> **Pricing model support (2026-12-09):** a recurring delivery will be quoted with `get_current_prices(product_ids, delivery_time)`
+> at generation time (current price, never the original booking price), sent as an advance notice, and the confirmed
+> order stores a price snapshot so later price changes never alter it. Contract prices will be a third `price_type`
+> (CONTRACT) scoped by contract; resolution order contract → approved wholesale (eligible business customers only, never
+> by quantity) → retail.
 
 Schedule is a template, not an order: `schedule_number`, customer, address, items {product_id, qty_base},
 recurrence DAILY/WEEKLY/MONTHLY, weekdays or month_day (1–28), window, timezone Africa/Mogadishu, start/end,

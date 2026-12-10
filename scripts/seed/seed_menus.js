@@ -27,6 +27,7 @@ const menu_groups = [
       { title: 'Categories', url: '/category_list', sort_order: 1 },
       { title: 'Units', url: '/unit_list', sort_order: 2 },
       { title: 'Product List', url: '/product_list', sort_order: 3 },
+      { title: 'Product Prices', url: '/product_price_list', sort_order: 4 },
       { title: 'Add Category', url: '/add_category', is_hidden: true, sort_order: 11 },
       { title: 'Edit Category', url: '/edit_category', is_hidden: true, sort_order: 12 },
       { title: 'Add Unit', url: '/add_unit', is_hidden: true, sort_order: 13 },
@@ -34,6 +35,8 @@ const menu_groups = [
       { title: 'Add Product', url: '/add_product', is_hidden: true, sort_order: 15 },
       { title: 'Edit Product', url: '/edit_product', is_hidden: true, sort_order: 16 },
       { title: 'Product Details', url: '/product_details', is_hidden: true, sort_order: 17 },
+      { title: 'Update Price', url: '/update_product_price', is_hidden: true, sort_order: 18 },
+      { title: 'Price History', url: '/product_price_history', is_hidden: true, sort_order: 19 },
     ],
   },
   {

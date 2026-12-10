@@ -4,29 +4,38 @@
 
     <form method="get" action="/storage_zone_list" class="origin-panel origin-filters">
       <div class="row g-2 align-items-end">
-        <div class="col-md-6">
-          <label class="form-label small mb-1" for="q">Search</label>
-          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Zone name or code">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="search_by">Search by</label>
+          <select class="form-select form-select-sm" id="search_by" name="search_by">
+            <option value="">All fields</option>
+            <% Object.entries(search_fields).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.search_by === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
         </div>
-        <div class="col-md-6">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="q">Search</label>
+          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Search…">
+        </div>
+        <div class="col-6 col-md-3">
           <label class="form-label small mb-1" for="warehouse_id">Warehouse</label>
           <select class="form-select form-select-sm" id="warehouse_id" name="warehouse_id">
             <option value="">All</option>
-            <% warehouses.forEach((warehouse) => { %>
-              <option value="<%= warehouse._id %>" <%= filters.warehouse_id === String(warehouse._id) ? 'selected' : '' %>><%= warehouse.name %> (<%= warehouse.code %>)</option>
+            <% warehouses.forEach((item) => { %>
+              <option value="<%= item._id %>" <%= filters.warehouse_id === String(item._id) ? 'selected' : '' %>><%= `${item.name} (${item.code})` %></option>
             <% }) %>
           </select>
         </div>
-        <div class="col-6">
+        <div class="col-6 col-md-3">
           <label class="form-label small mb-1" for="storage_type">Storage type</label>
           <select class="form-select form-select-sm" id="storage_type" name="storage_type">
             <option value="">All</option>
-            <% storage_types.forEach((type) => { %>
-              <option value="<%= type %>" <%= filters.storage_type === type ? 'selected' : '' %>><%= type %></option>
+            <% storage_types.forEach((item) => { %>
+              <option value="<%= item %>" <%= filters.storage_type === String(item) ? 'selected' : '' %>><%= item %></option>
             <% }) %>
           </select>
         </div>
-        <div class="col-6">
+        <div class="col-6 col-md-3">
           <label class="form-label small mb-1" for="status">Status</label>
           <select class="form-select form-select-sm" id="status" name="status">
             <option value="">All</option>
@@ -34,12 +43,11 @@
             <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
           </select>
         </div>
-        <div class="col-12"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
       </div>
+      <%- include('../partials/pagination', { base_url: '/storage_zone_list' }) %>
     </form>
 
     <div id="page_alert" class="alert d-none" role="alert"></div>
-    <%- include('../partials/pagination', { base_url: '/storage_zone_list' }) %>
 
     <div class="origin-table-wrap">
       <div class="table-responsive">

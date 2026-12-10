@@ -3,8 +3,11 @@ import mongoose from 'mongoose';
 import { Admin } from '../../shared/models/admin.js';
 import { Menu } from '../../shared/models/menu.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
+import { business_time_to_utc } from '../../shared/utils/business_time.js';
 
 const page_size = 20;
+const admin_search_fields = { name: 'Name', email_normalized: 'Email', phone: 'Phone' };
+const log_search_fields = { action: 'Action', admin_name: 'Admin name' };
 const email_pattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const phone_pattern = /^\+?[0-9 ]{7,20}$/;
 const admin_fields = 'name email_normalized phone type is_active url_array additional_url_array';
@@ -58,6 +61,7 @@ export function dashboard(req, res) {
 export async function list_admin(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(admin_search_fields, String(input.search_by)) ? String(input.search_by) : '';
   const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
   const type = ['0', '1'].includes(String(input.type)) ? String(input.type) : '';
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
@@ -65,7 +69,7 @@ export async function list_admin(req, res) {
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name: pattern }, { email_normalized: pattern }, { phone: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(admin_search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.is_active = status === '1';
   if (type) filter.type = Number(type);
@@ -76,7 +80,7 @@ export async function list_admin(req, res) {
     Admin.countDocuments(filter),
   ]);
   return res.render('admin/admin_list', {
-    title: 'Admin List', admins, filters: { q, status, type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+    title: 'Admin List', admins, search_fields: admin_search_fields, filters: { q, search_by, status, type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
 
@@ -228,21 +232,30 @@ export async function reset_admin_password(req, res) {
 export async function list_activity_logs(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 50);
-  const target_type = ['admin', 'menu', 'category', 'unit', 'warehouse', 'storage_zone', 'product'].includes(String(input.target_type)) ? String(input.target_type) : '';
+  const search_by = Object.hasOwn(log_search_fields, String(input.search_by)) ? String(input.search_by) : '';
+  const record_types = ActivityLog.schema.path('target_type').enumValues;
+  const target_type = record_types.includes(String(input.target_type)) ? String(input.target_type) : '';
+  const from = business_time_to_utc(String(input.from_date || '').slice(0, 10), req.app.locals.timezone);
+  const to = business_time_to_utc(String(input.to_date || '').slice(0, 10), req.app.locals.timezone);
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
 
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ action: pattern }, { admin_name: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(log_search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (target_type) filter.target_type = target_type;
+  if (from || to) filter.created_at = {};
+  if (from) filter.created_at.$gte = from;
+  if (to) filter.created_at.$lt = new Date(to.getTime() + 86_400_000);
 
   const [logs, total] = await Promise.all([
     ActivityLog.find(filter).sort({ created_at: -1 }).skip((page - 1) * page_size).limit(page_size).lean(),
     ActivityLog.countDocuments(filter),
   ]);
   return res.render('admin/activity_logs', {
-    title: 'Activity Logs', logs, filters: { q, target_type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+    title: 'Activity Logs', logs, record_types, search_fields: log_search_fields,
+    filters: { q, search_by, target_type, from_date: from ? String(input.from_date).slice(0, 10) : '', to_date: to ? String(input.to_date).slice(0, 10) : '' },
+    page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }

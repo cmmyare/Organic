@@ -3,18 +3,20 @@ import { Category } from '../../shared/models/category.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
+const search_fields = { name_en: 'English name', name_so: 'Somali name' };
 const category_fields = 'name_en name_so description sort_order is_active';
 
 export async function list_category(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, String(input.search_by)) ? String(input.search_by) : '';
   const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
 
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name_en: pattern }, { name_so: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.is_active = status === '1';
 
@@ -24,7 +26,7 @@ export async function list_category(req, res) {
     Category.countDocuments(filter),
   ]);
   return res.render('category/category_list', {
-    title: 'Category List', categories, filters: { q, status }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+    title: 'Category List', categories, search_fields, filters: { q, search_by, status }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
 

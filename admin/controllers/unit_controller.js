@@ -4,12 +4,14 @@ import { Product } from '../../shared/models/product.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
+const search_fields = { code: 'Code', name_en: 'English name', name_so: 'Somali name' };
 const unit_fields = 'name_en name_so code unit_type allow_decimal base_unit conversion_factor is_active';
 const code_pattern = /^[A-Z][A-Z0-9_]{0,9}$/;
 
 export async function list_unit(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, String(input.search_by)) ? String(input.search_by) : '';
   const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
   const unit_type = ['COUNT', 'WEIGHT'].includes(String(input.unit_type)) ? String(input.unit_type) : '';
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
@@ -17,7 +19,7 @@ export async function list_unit(req, res) {
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name_en: pattern }, { name_so: pattern }, { code: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.is_active = status === '1';
   if (unit_type) filter.unit_type = unit_type;
@@ -27,7 +29,7 @@ export async function list_unit(req, res) {
     Unit.countDocuments(filter),
   ]);
   return res.render('unit/unit_list', {
-    title: 'Unit List', units, filters: { q, status, unit_type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+    title: 'Unit List', units, search_fields, filters: { q, search_by, status, unit_type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
 

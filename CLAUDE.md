@@ -22,6 +22,24 @@ required. Develop progressively according to the approved daily work plan.**
 - Never modify unrelated modules, deploy, or run destructive scripts without explicit approval.
 - Never commit `.env` or any credential. Never log secrets, OTPs, tokens or payment credentials.
 
+## Coding standards (founder, permanent, 2026-12-09)
+
+- Straightforward controllers, readable top to bottom: read params → validate (early returns) → (auth is middleware)
+  → query → business rules → write → respond. Write the endpoint's logic inside the controller function.
+- Minimum helpers: no helper called once, no named or nested functions inside controller functions, no wrappers or
+  intermediate functions. Normal callbacks (`map`, Mongoose, Express, `withTransaction`) are fine.
+- No premature abstractions: no repositories, generic services, adapters or enterprise patterns. Keep the
+  `admin/ app/ shared/ docs/ tests/` layout and separate admin/API processes; add a file only for a real feature.
+- Shared code only when genuinely reusable or critical across admin/API/worker: authoritative pricing
+  (`shared/services/pricing.js`), later inventory reservation, payment verification, recurring order generation.
+  Never duplicate critical business logic to avoid a helper. Security middleware, DB connectors and real utilities
+  (`shared/utils/`) stay separate.
+- snake_case for controller/business function names, variables, DB fields, routes and files (follow established names).
+- async/await, simple conditions, no deep nesting or complex ternaries, no unused variables/imports, meaningful names,
+  projected queries, `mongoose.isValidObjectId` before querying, explicit field allowlists (never spread `req.body`
+  into an update).
+- No unnecessary comments; keep only non-obvious security, financial or concurrency notes.
+
 ## Stack and conventions
 
 - Node.js ≥ 22, Express 5, JavaScript ES modules (`"type": "module"`), MongoDB Atlas via Mongoose, Redis (`redis`
@@ -36,10 +54,16 @@ required. Develop progressively according to the approved daily work plan.**
   lives inside each controller function, even when that repeats code. Keep comments to a minimum. Lean, projected
   Mongo queries. Pinned versions (`npm i -E`) with `package-lock.json`.
 - The admin password is stored in the `password` field as an MD5 hex digest (`node:crypto`, `select: false`), not `password_hash`. Founder decision; bcrypt was removed.
-- List pages (founder layout, every management list): centered "Add …" button, compact search/filter panel with a
-  full-width Apply (GET query string), pagination above the table (`partials/pagination.ejs`), full-width compact
-  table, Action dropdown in the last column. No large headings or decorative cards. Server-side filtering and
-  pagination (20 per page). Add/edit/detail pages are separate pages registered as hidden "additional" menus.
+- List and report pages (founder layout, permanent, 2026-12-09), in this order: centered "Add …" button (not on
+  read-only reports or logs) → filter fields → final row → full-width compact table → Action dropdown in the last
+  column. Filter fields, `col-6 col-md-3` each, from the left: search type selector (`search_by`, an allowlist
+  `search_fields` in the controller), search input, other text inputs, selection filters; a From/To date range sits
+  at the right end of the first desktop row (only where dates matter). Extra selects wrap to the next rows. The final
+  row is `partials/pagination.ejs`, included inside the GET form: pagination (+ record count) on the left, a compact
+  (not full-width) Apply on the right. Pagination links keep the applied filters; Apply has no `page` field, so it
+  resets to page 1. Server-side filtering and pagination (20 per page). No large headings or decorative cards.
+  Add/edit/detail pages are separate pages registered as hidden "additional" menus. Hide actions the admin is not
+  granted (`allowed_urls`), but the server is the authority.
 - Admin theme (founder, 2026-12-08): navy/white/green operational palette as CSS variables in `public/css/origin.css`
   (navy #0B2863, action green #198754, page #F3F6FC, table head #EDF1F7, border #DEE2E6, icons #8DA0BF, text
   #344054, active #EAF2FF) with a `[data-bs-theme="dark"]` override. The forest/leaf ORIGIN brand tokens
@@ -48,27 +72,36 @@ required. Develop progressively according to the approved daily work plan.**
   = symbol name without `i-`).
 - Quantities: products store `minimum_qty_base`, `increment_qty_base`, `low_stock_threshold_base` as integers in the
   unit's base unit (grams for WEIGHT, pieces for COUNT). Units: COUNT ⇒ base `piece`, no decimals; WEIGHT ⇒ base
-  `gram`; `conversion_factor` = base units per selling unit. `app.locals.format_qty` is display-only.
+  `gram`; `conversion_factor` = base units per selling unit. `app.locals.format_qty` (display-only) shows the selling
+  unit: 500 g of a KG product = "0.5 KG". A product's selling unit cannot change once it has prices.
+- Prices (`product_prices`): one row per product × `price_type` (RETAIL, WHOLESALE; CONTRACT later) × validity
+  period; `amount_cents` integer USD per selling unit; `effective_from` inclusive, `effective_to` exclusive or null.
+  Rows are never deleted or re-priced; a change closes the covering row and inserts a new one, in a transaction that
+  first bumps `products.price_revision` (serializes concurrent changes). The current price is always read through
+  `get_current_prices` — no cached price fields on products. Line totals: `calculate_line_total_cents` (qty_base ×
+  price ÷ conversion_factor, rounded once, half up). Future orders must snapshot prices.
 - New filenames, DB fields and JS functions use `snake_case`.
 - Money in integer cents; quantities in integer base units (grams or pieces). Never floats for money.
 - UTC timestamps; business schedules in `APP_TIMEZONE` (Africa/Mogadishu).
 - API envelope: `{success:true,data,meta}` / `{success:false,error:{code,message,fields},request_id}`.
-- Controllers thin; business logic in shared services once there is business logic.
+- Endpoint logic lives in the controller (see Coding standards); only cross-process critical rules go to `shared/services/`.
 
 ## Current layout
 
 - `admin/` — admin server (:3001). `create_admin_app.js` builds the app (testable); `index.js` connects and listens.
   `routes/admin.js` registers `/login` (public), then `app.use(require_admin)`, then dashboard/logout, admin
-  management and activity logs; `routes/{menu,category,unit,warehouse,storage_zone,product}.js` are registered after
-  it, so they are protected too. Controllers: `admin_controller.js` (login, dashboard, admins, activity logs),
-  `menu_controller.js`, `category_controller.js`, `unit_controller.js`, `warehouse_controller.js`,
-  `storage_zone_controller.js`, `product_controller.js`. Business modules (categories … products) are grantable to a
-  Sub Admin; admin/menu management stays type 0 only.
+  management and activity logs; `routes/{menu,category,unit,warehouse,storage_zone,product,product_price}.js` are
+  registered after it, so they are protected too. Controllers: `admin_controller.js` (login, dashboard, admins,
+  activity logs), `menu_controller.js`, `category_controller.js`, `unit_controller.js`, `warehouse_controller.js`,
+  `storage_zone_controller.js`, `product_controller.js`, `product_price_controller.js`. Business modules (categories …
+  prices) are grantable to a Sub Admin; admin/menu management stays type 0 only. Price changes need their own grant
+  (`/update_product_price`); viewing products or prices does not grant it.
   `middleware/auth.js`: `csrf_protect`, `require_admin` (session, menu access, sidebar tree, session permission
   snapshot), `require_general_admin` (type 0 only), `action_routes` (AJAX/action endpoint → menu URL that grants it).
   Views: `views/pages/` (login, dashboard, error), `views/admin/` (admin_list, add_admin, activity_logs),
   `views/menu/`, `views/category/`, `views/unit/`, `views/warehouse/`, `views/storage_zone/` (`<x>_list`, `add_<x>`),
-  `views/product/` (product_list, add_product, product_details), partials
+  `views/product/` (product_list, add_product, product_details), `views/product_price/` (product_price_list,
+  update_product_price, product_price_history), partials
   `{head,topbar,sidebar,foot,pagination,layout_start,layout_end}.ejs`. `public/js/theme.js` (in `<head>`) applies the
   saved light/dark theme and sidebar state from localStorage. Forms post a hidden
   `_csrf` field, jQuery AJAX sends `X-CSRF-Token`; all page JS lives in `public/js/admin.js` (CSP: no inline scripts).
@@ -77,15 +110,17 @@ required. Develop progressively according to the approved daily work plan.**
   re-read on every protected request; the session keeps only a snapshot. Access = granted, active menu `url` (exact
   or sub-path) or an `action_routes` entry; anything else is 403 for a Sub Admin (default deny). An inactive parent
   hides and blocks its children. Admin/menu management is type 0 only. Never hardcode business menus in the sidebar.
-- Every admin/menu/master-data/product change writes an `activity_logs` entry (actor, action, target, before/after, request ID); never
+- Every admin/menu/master-data/product/price change writes an `activity_logs` entry (actor, action, target, before/after, request ID); never
   passwords, hashes, tokens or session data. The last active type 0 admin cannot be deactivated or demoted.
 - `shared/models/` — `admin.js`, `menu.js`, `activity_log.js`, `category.js`, `unit.js`, `warehouse.js`,
-  `storage_zone.js`, `product.js`. `scripts/seed/seed_admin.js` — one-time first type 0
+  `storage_zone.js`, `product.js`, `product_price.js`. `shared/services/pricing.js` — `get_current_prices`,
+  `calculate_line_total_cents`. `scripts/seed/seed_admin.js` — one-time first type 0
   admin + indexes. `scripts/seed/seed_menus.js` — idempotent initial menus + indexes (exports `seed_menus` for tests). `scripts/seed/seed_master_data.js` —
-  idempotent Fruits, Vegetables, PCS, KG + catalog indexes (exports `seed_master_data`).
+  idempotent Fruits, Vegetables, PCS, KG + catalog and price indexes (exports `seed_master_data`).
 - `app/` — customer + provider API (:3002). Same split: `create_api_app.js` / `index.js`.
 - `shared/config/` — env validation, logger, Mongo and Redis connections.
-- `shared/utils/` — health router, request ID, server start/shutdown. `shared/constants/brand.js` — brand tokens.
+- `shared/utils/` — health router, request ID, server start/shutdown, `business_time.js` (business-zone date/time
+  input ⇄ UTC). `shared/constants/brand.js` — brand tokens.
 - `tests/unit`, `tests/integration` — `node:test` + supertest.
 - Never import one server's `index.js` from another; share code through `shared/`.
 
@@ -94,6 +129,7 @@ required. Develop progressively according to the approved daily work plan.**
 - `npm run dev:admin` / `npm run dev:api`
 - `npm run seed:admin -- --email <email> --name "<name>"` (password from `ADMIN_SEED_PASSWORD`)
 - `npm run seed:menus` (idempotent: inserts missing initial menus only)
-- `npm run seed:master_data` (idempotent: Fruits, Vegetables, PCS, KG + catalog indexes)
+- `npm run seed:master_data` (idempotent: Fruits, Vegetables, PCS, KG + catalog and `product_prices` indexes — the
+  price indexes guard against overlapping prices, so run it before using pricing)
 - `npm test` · `npm run lint` (DB tests use `TEST_MONGO_URI` or the `organic_test` database, never `organic`; test
   files run one at a time because they share that database)

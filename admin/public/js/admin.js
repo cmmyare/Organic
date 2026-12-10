@@ -37,6 +37,18 @@ $(function () {
 $(document).on('submit', 'form.js_ajax_form', function (event) {
   event.preventDefault();
   var $form = $(this);
+  if ($form.hasClass('js_price_form') && !$form.data('confirmed')) {
+    var $list = $('#price_confirm_modal .js_confirm_list').empty();
+    $form.find('.js_price_input').each(function () {
+      var value = String($(this).val()).trim();
+      $list.append($('<li>').text($(this).data('label') + ': ' + $($(this).data('current')).val() + ' → ' + (value ? '$' + value : 'unchanged')));
+    });
+    var when = $form.find('[name="effective_from"]').val();
+    $list.append($('<li>').text('Effective: ' + (when ? when.replace('T', ' ') + ' (immediately if not in the future)' : 'immediately')));
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('price_confirm_modal')).show();
+    return;
+  }
+  $form.data('confirmed', false);
   var data = {};
   $form.find('input[name], select[name], textarea[name]').each(function () {
     if (this.name === '_csrf') return;
@@ -145,4 +157,29 @@ $(document).on('change', '#unit_type', function () {
 
 $(document).on('change', '#selling_unit_id', function () {
   $('.js_base_label').text($(this).find('option:selected').data('base') || 'base units');
+  $('.js_qty_input').trigger('input');
+});
+
+$(document).on('click', '.js_price_confirm', function () {
+  bootstrap.Modal.getOrCreateInstance(document.getElementById('price_confirm_modal')).hide();
+  $('form.js_price_form').data('confirmed', true).trigger('submit');
+});
+
+$(document).on('input', '.js_price_input', function () {
+  var $input = $(this);
+  var current = Number($($input.data('current')).data('cents'));
+  var value = String($input.val()).trim();
+  var text = '—';
+  if (current > 0 && /^\d+(\.\d{1,2})?$/.test(value) && Number(value) > 0) {
+    var change = ((Math.round(Number(value) * 100) - current) / current) * 100;
+    text = (change > 0 ? '+' : '') + change.toFixed(2) + '%';
+  }
+  $('.js_change_' + ($input.attr('id') === 'retail_price' ? 'RETAIL' : 'WHOLESALE')).text(text);
+});
+
+$(document).on('input', '.js_qty_input', function () {
+  var factor = Number($('#selling_unit_id option:selected').data('factor'));
+  var code = $('#selling_unit_id option:selected').data('code');
+  var qty = Number($(this).val());
+  $(this).siblings('.form-text').text(factor && qty > 0 ? '= ' + Number((qty / factor).toFixed(3)) + ' ' + code : '');
 });

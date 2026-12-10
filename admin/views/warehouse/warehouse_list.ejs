@@ -4,11 +4,20 @@
 
     <form method="get" action="/warehouse_list" class="origin-panel origin-filters">
       <div class="row g-2 align-items-end">
-        <div class="col-md-6">
-          <label class="form-label small mb-1" for="q">Search</label>
-          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Name, code or city">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="search_by">Search by</label>
+          <select class="form-select form-select-sm" id="search_by" name="search_by">
+            <option value="">All fields</option>
+            <% Object.entries(search_fields).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.search_by === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
         </div>
-        <div class="col-md-6">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="q">Search</label>
+          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Search…">
+        </div>
+        <div class="col-6 col-md-3">
           <label class="form-label small mb-1" for="status">Status</label>
           <select class="form-select form-select-sm" id="status" name="status">
             <option value="">All</option>
@@ -16,12 +25,11 @@
             <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
           </select>
         </div>
-        <div class="col-12"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
       </div>
+      <%- include('../partials/pagination', { base_url: '/warehouse_list' }) %>
     </form>
 
     <div id="page_alert" class="alert d-none" role="alert"></div>
-    <%- include('../partials/pagination', { base_url: '/warehouse_list' }) %>
 
     <div class="origin-table-wrap">
       <div class="table-responsive">

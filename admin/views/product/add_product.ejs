@@ -37,28 +37,32 @@
         </div>
         <div class="col-md-6">
           <label class="form-label" for="selling_unit_id">Selling unit</label>
-          <select class="form-select" id="selling_unit_id" name="selling_unit_id">
+          <select class="form-select" id="selling_unit_id" name="selling_unit_id" <%= locals.unit_locked ? 'disabled' : '' %>>
             <option value="" data-base="base units">Choose…</option>
             <% units.forEach((unit) => { %>
-              <option value="<%= unit._id %>" data-base="<%= unit.base_unit === 'gram' ? 'grams' : 'pieces' %>" <%= target && String(target.selling_unit_id) === String(unit._id) ? 'selected' : '' %>><%= unit.code %> · <%= unit.name_en %> (1 <%= unit.code %> = <%= unit.conversion_factor %> <%= unit.base_unit %>)<%= unit.is_active === false ? ' · inactive' : '' %></option>
+              <option value="<%= unit._id %>" data-base="<%= unit.base_unit === 'gram' ? 'grams' : 'pieces' %>" data-factor="<%= unit.conversion_factor %>" data-code="<%= unit.code %>" <%= target  && String(target.selling_unit_id) === String(unit._id) ? 'selected' : '' %>><%= unit.code %> · <%= unit.name_en %> (1 <%= unit.code %> = <%= unit.conversion_factor %> <%= unit.base_unit %>)<%= unit.is_active === false ? ' · inactive' : '' %></option>
             <% }) %>
           </select>
           <div class="invalid-feedback"></div>
+          <% if (locals.unit_locked) { %><div class="form-text">Locked: this product already has prices, and prices are per selling unit.</div><% } %>
         </div>
         <div class="col-md-4">
           <label class="form-label" for="minimum_qty_base">Minimum quantity (<span class="js_base_label"><%= base_label %></span>)</label>
-          <input type="number" class="form-control" id="minimum_qty_base" name="minimum_qty_base" min="1" step="1" value="<%= target ? target.minimum_qty_base : '' %>" placeholder="500">
+          <input type="number" class="form-control js_qty_input" id="minimum_qty_base" name="minimum_qty_base" min="1" step="1" value="<%= target ? target.minimum_qty_base : '' %>" placeholder="500">
           <div class="invalid-feedback"></div>
+          <div class="form-text"><%= target && selected_unit && target.minimum_qty_base ? '= ' + format_qty(target.minimum_qty_base, selected_unit) : '' %></div>
         </div>
         <div class="col-md-4">
           <label class="form-label" for="increment_qty_base">Quantity increment (<span class="js_base_label"><%= base_label %></span>)</label>
-          <input type="number" class="form-control" id="increment_qty_base" name="increment_qty_base" min="1" step="1" value="<%= target ? target.increment_qty_base : '' %>" placeholder="500">
+          <input type="number" class="form-control js_qty_input" id="increment_qty_base" name="increment_qty_base" min="1" step="1" value="<%= target ? target.increment_qty_base : '' %>" placeholder="500">
           <div class="invalid-feedback"></div>
+          <div class="form-text"><%= target && selected_unit && target.increment_qty_base ? '= ' + format_qty(target.increment_qty_base, selected_unit) : '' %></div>
         </div>
         <div class="col-md-4">
           <label class="form-label" for="low_stock_threshold_base">Low stock threshold (<span class="js_base_label"><%= base_label %></span>)</label>
-          <input type="number" class="form-control" id="low_stock_threshold_base" name="low_stock_threshold_base" min="0" step="1" value="<%= target ? target.low_stock_threshold_base : 0 %>">
+          <input type="number" class="form-control js_qty_input" id="low_stock_threshold_base" name="low_stock_threshold_base" min="0" step="1" value="<%= target ? target.low_stock_threshold_base : 0 %>">
           <div class="invalid-feedback"></div>
+          <div class="form-text"><%= target && selected_unit && target.low_stock_threshold_base ? '= ' + format_qty(target.low_stock_threshold_base, selected_unit) : '' %></div>
         </div>
         <div class="col-12 form-text mt-1">Quantities are whole base units: grams for weight units (1 kg = 1000), pieces for count units. Example: potato by KG, minimum 500, increment 500 = 0.5 kg steps.</div>
         <div class="col-md-6">

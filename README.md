@@ -42,8 +42,8 @@ type 0 admin exists.
 npm run seed:menus
 ```
 
-Creates the sidebar menus (Dashboard; Products → Categories, Units, Product List; Inventory → Warehouses, Storage
-Zones; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit/detail pages, plus the
+Creates the sidebar menus (Dashboard; Products → Categories, Units, Product List, Product Prices; Inventory → Warehouses, Storage
+Zones; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit/detail/update-price/price-history pages, plus the
 `admins`/`menus`/`activity_logs` indexes. Safe to run again: it only inserts menus that are missing.
 After that, manage menus and administrators from the admin panel (Administration).
 
@@ -53,7 +53,8 @@ After that, manage menus and administrators from the admin panel (Administration
 npm run seed:master_data
 ```
 
-Creates categories Fruits and Vegetables and units PCS and KG (plus the catalog indexes). Safe to run again. Other
+Creates categories Fruits and Vegetables and units PCS and KG, plus the catalog and `product_prices` indexes (the price indexes are part of the overlap guard, so run
+this before setting prices). Safe to run again. Other
 units (BUNCH, BOX, BAG, PACK, G) are added from Products → Units.
 
 ## Run

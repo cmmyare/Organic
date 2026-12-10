@@ -3,8 +3,11 @@ import { Product } from '../../shared/models/product.js';
 import { Category } from '../../shared/models/category.js';
 import { Unit } from '../../shared/models/unit.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
+import { ProductPrice } from '../../shared/models/product_price.js';
+import { get_current_prices } from '../../shared/services/pricing.js';
 
 const page_size = 20;
+const search_fields = { sku: 'SKU', name_en: 'English name', name_so: 'Somali name' };
 const sku_pattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
 const max_qty = 100_000_000;
 const product_fields = 'name_en name_so sku category_id selling_unit_id minimum_qty_base increment_qty_base description image_key '
@@ -14,6 +17,7 @@ const unit_fields = 'name_en code unit_type allow_decimal base_unit conversion_f
 export async function list_product(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, String(input.search_by)) ? String(input.search_by) : '';
   const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
   const category_id = mongoose.isValidObjectId(String(input.category_id || '')) ? String(input.category_id) : '';
   const selling_unit_id = mongoose.isValidObjectId(String(input.selling_unit_id || '')) ? String(input.selling_unit_id) : '';
@@ -22,7 +26,7 @@ export async function list_product(req, res) {
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name_en: pattern }, { name_so: pattern }, { sku: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.is_active = status === '1';
   if (category_id) filter.category_id = category_id;
@@ -36,8 +40,9 @@ export async function list_product(req, res) {
     Category.find({}).select('name_en').sort({ sort_order: 1, name_en: 1 }).lean(),
     Unit.find({}).select('code name_en').sort({ code: 1 }).lean(),
   ]);
+  const prices = await get_current_prices(products.map((product) => product._id));
   return res.render('product/product_list', {
-    title: 'Product List', products, categories, units, filters: { q, status, category_id, selling_unit_id },
+    title: 'Product List', products, categories, units, prices, search_fields, filters: { q, search_by, status, category_id, selling_unit_id },
     page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
@@ -54,11 +59,12 @@ export async function edit_product(req, res) {
   const id = String(req.body.id || '');
   const target = mongoose.isValidObjectId(id) ? await Product.findById(id).select(product_fields).lean() : null;
   if (!target) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Product not found.' });
-  const [categories, units] = await Promise.all([
+  const [categories, units, has_prices] = await Promise.all([
     Category.find({ $or: [{ is_active: true }, { _id: target.category_id }] }).select('name_en is_active').sort({ sort_order: 1, name_en: 1 }).lean(),
     Unit.find({ $or: [{ is_active: true }, { _id: target.selling_unit_id }] }).select(unit_fields).sort({ code: 1 }).lean(),
+    ProductPrice.exists({ product_id: target._id }),
   ]);
-  return res.render('product/add_product', { title: 'Edit Product', active_url: '/product_list', target, categories, units });
+  return res.render('product/add_product', { title: 'Edit Product', active_url: '/product_list', target, categories, units, unit_locked: Boolean(has_prices) });
 }
 
 export async function product_details(req, res) {
@@ -68,7 +74,8 @@ export async function product_details(req, res) {
       .populate('category_id', 'name_en name_so is_active').populate('selling_unit_id', unit_fields).lean()
     : null;
   if (!product) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Product not found.' });
-  return res.render('product/product_details', { title: 'Product Details', active_url: '/product_list', product });
+  const prices = await get_current_prices([product._id]);
+  return res.render('product/product_details', { title: 'Product Details', active_url: '/product_list', product, current: prices[String(product._id)] || {} });
 }
 
 export async function save_product_details(req, res) {
@@ -163,6 +170,9 @@ export async function update_product_details(req, res) {
   if (!values.name_so) fields.name_so = 'Enter the Somali name.';
   if (!sku_pattern.test(values.sku)) fields.sku = 'Use 2-40 capital letters, digits, - or _.';
   else if (await Product.exists({ sku: values.sku, _id: { $ne: before._id } })) fields.sku = 'Another product already uses this SKU.';
+  if (values.selling_unit_id !== String(before.selling_unit_id) && await ProductPrice.exists({ product_id: before._id })) {
+    fields.selling_unit_id = 'The selling unit cannot change after prices are set: prices are per selling unit.';
+  }
   const [category, unit] = await Promise.all([
     mongoose.isValidObjectId(values.category_id) ? Category.findOne({ _id: values.category_id, is_active: true }).select('_id').lean() : null,
     mongoose.isValidObjectId(values.selling_unit_id) ? Unit.findOne({ _id: values.selling_unit_id, is_active: true }).select(unit_fields).lean() : null,

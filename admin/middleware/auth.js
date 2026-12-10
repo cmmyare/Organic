@@ -29,6 +29,7 @@ export const action_routes = {
   '/save_product_details': '/add_product',
   '/update_product_details': '/edit_product',
   '/update_product_status': '/edit_product',
+  '/save_product_price': '/update_product_price',
 };
 
 export function csrf_protect(req, res, next) {
@@ -104,6 +105,7 @@ export async function require_admin(req, res, next) {
   req.admin = admin;
   res.locals.admin = admin;
   res.locals.menu_tree = menu_tree;
+  res.locals.allowed_urls = new Set(allowed_menus.map((menu) => menu.url));
   return next();
 }
 

@@ -6,13 +6,57 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 |---|---|---|---|---|
 | 2026-11-25 | 01 Foundation | DONE | 6db1399 + simplification; 29/29 tests, lint clean, live Atlas `organic` ready on both servers | — |
 | 2026-11-27 | 02 Auth | DONE | 40/40 tests, lint clean; founder signed in live (hosted Redis, `seed:admin`), dashboard shows mongo ✓ session_redis ✓ | Nov 28 · Part 03 RBAC |
-| 2026-12-07 | 03 Admin management & dynamic menus | IN REVIEW | 55/55 tests, lint clean; not committed (founder review first) | Founder: `seed:menus` on dev DB, manual browser check, then commit |
-| 2026-12-08 | Admin redesign + 04 Master data (mandatory) | IN REVIEW | 67/67 tests, lint clean; browser-checked on `organic_test`; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit |
-| 2026-12-08 | 05 Products (stretch) | IN REVIEW | Included in 67/67; image upload BLOCKED (no S3 credentials) | S3 credentials for image upload |
+| 2026-12-07 | 03 Admin management & dynamic menus | DONE | 55/55 tests, lint clean; not committed (founder review first) | Founder: `seed:menus` on dev DB, manual browser check, then commit |
+| 2026-12-08 | Admin redesign + 04 Master data (mandatory) | DONE | 67/67 tests, lint clean; browser-checked on `organic_test`; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit |
+| 2026-12-08 | 05 Products (stretch) | IN PROGRESS | Started Dec 08 (67/67); finished Dec 09, see next row | — |
+| 2026-12-09 | 05 Products (completed) + 06 Pricing + coding/filter standards | IN REVIEW | 84/84 tests (twice); lint clean; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit. Image upload BLOCKED (no S3 credentials) |
 
 ---
 
-## 2026-12-08 · Admin redesign, Day 04 master data, Day 05 products · IN REVIEW
+## 2026-12-09 · Day 05 Products (completed) & Day 06 Pricing, permanent standards · IN REVIEW
+
+Day 03 and Day 04 were manually tested and committed by the founder (7a90b49, 1ce20e1) and are marked DONE. Product
+Management started on Dec 08 and was completed on Dec 09 (recorded on the actual date).
+
+**Standards (permanent):** coding standards and the list/report filter layout are in CLAUDE.md and the decision log.
+
+**Filter layout:** Admin List, Menu List, Activity Logs, Category, Unit, Warehouse, Storage Zone and Product lists now
+have a search type selector (`search_by` allowlist), inputs first, selects next, date range at the right of the first
+row (Activity Logs, Product Prices, Price History), and a final row with pagination (with ellipsis, filters kept) on
+the left and a compact Apply on the right. Activity Logs gained a From/To date filter (Africa/Mogadishu days).
+
+**Product Management (completed):** list columns Image, SKU, English Name, Somali Name, Category, Selling Unit, Minimum
+Quantity, Retail Price, Wholesale Price (Not Set when missing), Status, Created At, Action (View Details, Edit, Update
+Price, Price History, Activate/Deactivate — shown only when granted). Quantities display in the selling unit (500 g →
+0.5 KG) with a live hint on the form. The selling unit is locked once a product has prices. Details page shows prices.
+Image upload: BLOCKED (no S3-compatible credentials); products register without images; no fake upload.
+
+**Pricing:** `product_prices` (RETAIL/WHOLESALE, integer USD cents per selling unit, validity periods, previous amount,
+admin, reason). Pages: Product Prices (`/product_price_list`), Update Product Price (`/update_product_price`, product
+chooser or `?id=`, confirmation dialog, % change preview), Price History (`/product_price_history`, read-only).
+`/save_product_price` runs one transaction (price_revision bump → close covering row → insert → activity log).
+Shared `shared/services/pricing.js`: `get_current_prices`, `calculate_line_total_cents`.
+
+**New files:** `shared/models/product_price.js`, `shared/services/pricing.js`, `shared/utils/business_time.js`,
+`admin/routes/product_price.js`, `admin/controllers/product_price_controller.js`,
+`admin/views/product_price/{product_price_list,update_product_price,product_price_history}.ejs`,
+`tests/integration/pricing.test.js`, `tests/unit/pricing.test.js`.
+
+**Changed files:** all list views + list controllers (search type, layout), `partials/pagination.ejs`, `origin.css`,
+`admin.js`, `create_admin_app.js` (`format_qty`, `format_money`, `timezone`, route registration),
+`middleware/auth.js` (`/save_product_price` action route, `allowed_urls` for views), `product_controller.js`,
+product views, `shared/models/{product,activity_log}.js` (`price_revision`, `product_price` log type),
+`seed_menus.js` (+3 menus: 30 total, 17 hidden), `seed_master_data.js` (price indexes), tests, docs.
+
+**Database:** new collection `product_prices`; indexes unique (`product_id, price_type, effective_from`), unique
+partial (`product_id, price_type` where `effective_to` is null), (`created_at`). `products.price_revision` (default 0).
+
+**Tests:** Baseline on a clean copy of HEAD: 66/67 (the timing-sensitive idle-session test failed once under slow Atlas latency). After: `npm test` 84/84 on two full runs (+4 unit tests for line totals and business time, +13 pricing integration tests: retail/wholesale creation, history, current vs scheduled, same-start/same-amount conflicts, 6 concurrent changes, invalid money, past dates, unit lock, Sub Admin grants, CSRF, activity log sanitization, standard filter layout on all 10 list pages). `npm run lint` clean. One earlier isolated run of the pricing file had a single HTTP 500 on a wholesale-only save that did not reproduce in four later runs; cause not identified (suspected transient Atlas transaction error) — watch for it. Browser-checked on `organic_test` (throwaway server): Product List layout, Update Price confirm dialog and save, Product Prices list, Price History in dark mode. Found and fixed: jQuery 4 has no `$.trim` (the confirm dialog did not open).
+
+**Deferred:** contract prices, customer wholesale eligibility, order price snapshots, recurring quotes/notices,
+inventory/order-history checks on unit changes, image upload (S3), procurement and stock.
+
+ · Admin redesign, Day 04 master data, Day 05 products · IN REVIEW
 
 **Scope:** admin interface redesign (navy/white/green, light/dark, sticky header, collapsible DB-driven sidebar,
 standard list layout), categories, units, warehouses, storage zones (mandatory), products (stretch). Accelerated

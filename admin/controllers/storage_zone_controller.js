@@ -4,6 +4,7 @@ import { Warehouse } from '../../shared/models/warehouse.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
+const search_fields = { name: 'Name', code: 'Code' };
 const zone_fields = 'warehouse_id name code storage_type description is_active';
 const code_pattern = /^[A-Z0-9][A-Z0-9_-]{1,19}$/;
 const storage_types = ['REFRIGERATED', 'AMBIENT', 'RECEIVING', 'QUARANTINE'];
@@ -11,6 +12,7 @@ const storage_types = ['REFRIGERATED', 'AMBIENT', 'RECEIVING', 'QUARANTINE'];
 export async function list_storage_zone(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, String(input.search_by)) ? String(input.search_by) : '';
   const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
   const warehouse_id = mongoose.isValidObjectId(String(input.warehouse_id || '')) ? String(input.warehouse_id) : '';
   const storage_type = storage_types.includes(String(input.storage_type)) ? String(input.storage_type) : '';
@@ -19,7 +21,7 @@ export async function list_storage_zone(req, res) {
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ name: pattern }, { code: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.is_active = status === '1';
   if (warehouse_id) filter.warehouse_id = warehouse_id;
@@ -32,7 +34,7 @@ export async function list_storage_zone(req, res) {
     Warehouse.find({}).select('name code').sort({ name: 1 }).lean(),
   ]);
   return res.render('storage_zone/storage_zone_list', {
-    title: 'Storage Zone List', zones, warehouses, storage_types, filters: { q, status, warehouse_id, storage_type },
+    title: 'Storage Zone List', zones, warehouses, storage_types, search_fields, filters: { q, search_by, status, warehouse_id, storage_type },
     page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }

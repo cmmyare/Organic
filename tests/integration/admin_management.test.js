@@ -63,13 +63,13 @@ after(async () => {
 
 test('menu initialization is idempotent and creates only menus for implemented pages', async () => {
   const first = await seed_menus();
-  assert.equal(first.created, 27);
+  assert.equal(first.created, 30);
   const second = await seed_menus();
   assert.equal(second.created, 0, 'second run creates nothing');
-  assert.equal(await Menu.countDocuments(), 27);
-  assert.equal(await Menu.countDocuments({ is_hidden: true }), 15, 'add/edit/detail pages are hidden additional menus');
+  assert.equal(await Menu.countDocuments(), 30);
+  assert.equal(await Menu.countDocuments({ is_hidden: true }), 17, 'add/edit/detail pages are hidden additional menus');
   const visible = (await Menu.find({ is_hidden: false }).select('title').lean()).map((menu) => menu.title).sort();
-  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Dashboard', 'Inventory', 'Menu List', 'Product List', 'Products', 'Storage Zones', 'Units', 'Warehouses']);
+  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Dashboard', 'Inventory', 'Menu List', 'Product List', 'Product Prices', 'Products', 'Storage Zones', 'Units', 'Warehouses']);
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = String(menu._id);
   ids.administration = String((await Menu.findOne({ title: 'Administration' }).lean())._id);
 });

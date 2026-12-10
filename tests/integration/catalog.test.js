@@ -246,14 +246,19 @@ test('products: count and weight quantities, references, SKU, no stock', async (
   const list = await owner.agent.get('/product_list');
   assert.match(list.text, /FRT-MANGO/);
   assert.match(list.text, /1 PCS/);
-  assert.match(list.text, /1 kg/);
+  assert.match(list.text, /1 KG/);
   const filtered = await owner.agent.get(`/product_list?category_id=${ids.vegetables}&selling_unit_id=${ids.kg}&status=1&q=potato`);
   assert.match(filtered.text, /VEG-POTATO/);
   assert.doesNotMatch(filtered.text, /FRT-MANGO/);
+  const by_sku = await owner.agent.get('/product_list?search_by=sku&q=mango');
+  assert.match(by_sku.text, /FRT-MANGO/);
+  const by_somali = await owner.agent.get('/product_list?search_by=name_so&q=mango');
+  assert.doesNotMatch(by_somali.text, /FRT-MANGO/, 'search type limits the searched field');
+  assert.match(list.text, /Not Set/, 'unpriced products show Not Set');
   const details = await owner.agent.get(`/product_details?id=${ids.potato}`);
   assert.equal(details.status, 200);
-  assert.match(details.text, /500 g/);
-  assert.match(details.text, /20 kg/);
+  assert.match(details.text, /0.5 KG/);
+  assert.match(details.text, /20 KG/);
 
   const collections = (await mongoose.connection.db.listCollections().toArray()).map((collection) => collection.name);
   assert.ok(!collections.some((name) => name.startsWith('inventory')), 'registering products creates no stock records');

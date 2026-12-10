@@ -5,7 +5,7 @@ const activity_log_schema = new mongoose.Schema(
     admin_id: { type: mongoose.Schema.Types.ObjectId, ref: 'admin', required: true },
     admin_name: { type: String, default: null },
     action: { type: String, required: true, maxlength: 50 },
-    target_type: { type: String, enum: ['admin', 'menu', 'category', 'unit', 'warehouse', 'storage_zone', 'product'], required: true },
+    target_type: { type: String, enum: ['admin', 'menu', 'category', 'unit', 'warehouse', 'storage_zone', 'product', 'product_price'], required: true },
     target_id: { type: mongoose.Schema.Types.ObjectId, required: true },
     before: { type: mongoose.Schema.Types.Mixed, default: null },
     after: { type: mongoose.Schema.Types.Mixed, default: null },

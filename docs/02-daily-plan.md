@@ -52,7 +52,8 @@ Days 03–04 slipped (founder availability). From **Dec 08** the calendar is acc
 |---|---|---|
 | Dec 07 | 03 Admin | Admin types 0/1, dynamic menus, admin management, activity logs (done late). |
 | Dec 08 | 04 Master data (**mandatory**) + 05 Products (**stretch**) | Admin redesign (navy/white/green, light/dark), categories, units, warehouses, storage zones; products if the mandatory scope is complete. |
-| Dec 09+ | 06 Pricing onward | Re-plan remaining parts against Dec 31 after founder review of Day 04/05. |
+| Dec 09 | 05 Products (finish) + 06 Pricing | Permanent coding/filter standards, Product Management completion, product prices (retail/wholesale, history, scheduling), shared price calculation. |
+| Dec 10+ | 06 Procurement onward | Re-plan remaining parts against Dec 31 after founder review of Day 05/06. |
 
 ## Milestones
 

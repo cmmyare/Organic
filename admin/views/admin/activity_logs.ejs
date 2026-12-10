@@ -3,26 +3,40 @@
 
     <form method="get" action="/activity_logs" class="origin-panel origin-filters">
       <div class="row g-2 align-items-end">
-        <div class="col-md-6">
-          <label class="form-label small mb-1" for="q">Search</label>
-          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Action or admin name">
-        </div>
-        <div class="col-md-6">
-          <label class="form-label small mb-1" for="target_type">Record</label>
-          <select class="form-select form-select-sm" id="target_type" name="target_type">
-            <option value="">All</option>
-            <option value="admin" <%= filters.target_type === 'admin' ? 'selected' : '' %>>Admin</option>
-            <option value="menu" <%= filters.target_type === 'menu' ? 'selected' : '' %>>Menu</option>
-            <% [["category", "Category"], ["unit", "Unit"], ["warehouse", "Warehouse"], ["storage_zone", "Storage Zone"], ["product", "Product"]].forEach(([value, label]) => { %>
-              <option value="<%= value %>" <%= filters.target_type === value ? "selected" : "" %>><%= label %></option>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="search_by">Search by</label>
+          <select class="form-select form-select-sm" id="search_by" name="search_by">
+            <option value="">All fields</option>
+            <% Object.entries(search_fields).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.search_by === value ? 'selected' : '' %>><%= label %></option>
             <% }) %>
           </select>
         </div>
-        <div class="col-12"><button type="submit" class="btn btn-origin btn-sm w-100">Apply</button></div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="q">Search</label>
+          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Search…">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="from_date">From date</label>
+          <input type="date" class="form-control form-control-sm" id="from_date" name="from_date" value="<%= filters.from_date %>">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="to_date">To date</label>
+          <input type="date" class="form-control form-control-sm" id="to_date" name="to_date" value="<%= filters.to_date %>">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="target_type">Record</label>
+          <select class="form-select form-select-sm" id="target_type" name="target_type">
+            <option value="">All</option>
+            <% record_types.forEach((item) => { %>
+              <option value="<%= item %>" <%= filters.target_type === String(item) ? 'selected' : '' %>><%= item.split('_').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ') %></option>
+            <% }) %>
+          </select>
+        </div>
       </div>
+      <%- include('../partials/pagination', { base_url: '/activity_logs' }) %>
     </form>
 
-    <%- include('../partials/pagination', { base_url: '/activity_logs' }) %>
 
     <div class="origin-table-wrap">
       <div class="table-responsive">

@@ -1,0 +1,64 @@
+<%- include('../partials/layout_start') %>
+    <h1 class="visually-hidden">Price History</h1>
+
+    <form method="get" action="/product_price_history" class="origin-panel origin-filters">
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="product_id">Product</label>
+          <select class="form-select form-select-sm" id="product_id" name="product_id">
+            <option value="">All</option>
+            <% products.forEach((item) => { %>
+              <option value="<%= item._id %>" <%= filters.product_id === String(item._id) ? 'selected' : '' %>><%= item.name_en %> · <%= item.sku %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="price_type">Price type</label>
+          <select class="form-select form-select-sm" id="price_type" name="price_type">
+            <option value="">All</option>
+            <% price_types.forEach((item) => { %>
+              <option value="<%= item %>" <%= filters.price_type === item ? 'selected' : '' %>><%= item === 'RETAIL' ? 'Retail' : 'Wholesale' %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="from_date">Effective from</label>
+          <input type="date" class="form-control form-control-sm" id="from_date" name="from_date" value="<%= filters.from_date %>">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="to_date">Effective to</label>
+          <input type="date" class="form-control form-control-sm" id="to_date" name="to_date" value="<%= filters.to_date %>">
+        </div>
+      </div>
+      <%- include('../partials/pagination', { base_url: '/product_price_history' }) %>
+    </form>
+
+    <div class="origin-table-wrap">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle origin-table">
+          <thead>
+            <tr><th>Product</th><th>Price Type</th><th>Previous Price</th><th>New Price</th><th>Effective From</th><th>Effective To</th><th>Changed By</th><th>Reason</th><th>Created At</th></tr>
+          </thead>
+          <tbody>
+            <% if (!rows.length) { %>
+              <tr><td colspan="9" class="text-center text-secondary py-4">No price history found.</td></tr>
+            <% } %>
+            <% rows.forEach((row) => { %>
+              <% const state = row.effective_from > now ? 'Scheduled' : (row.effective_to && row.effective_to <= now ? 'Past' : 'Current'); %>
+              <tr>
+                <td><%= row.product_id ? row.product_id.name_en : '—' %><br><span class="small text-secondary"><%= row.product_id ? row.product_id.sku : '' %></span></td>
+                <td><%= row.price_type === 'RETAIL' ? 'Retail' : 'Wholesale' %></td>
+                <td class="text-nowrap"><%= format_money(row.previous_amount_cents) %></td>
+                <td class="text-nowrap"><strong><%= format_money(row.amount_cents) %></strong> <span class="small text-secondary"><%= row.currency %></span></td>
+                <td class="text-nowrap"><%= format_date(row.effective_from) %><br><span class="small <%= state === 'Current' ? 'origin-status-ok' : 'text-secondary' %>"><%= state %></span></td>
+                <td class="text-nowrap"><%= row.effective_to ? format_date(row.effective_to) : 'Open' %></td>
+                <td><%= row.changed_by ? row.changed_by.name : '—' %></td>
+                <td class="origin-reason"><%= row.change_reason %></td>
+                <td class="text-nowrap"><%= format_date(row.created_at) %></td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+<%- include('../partials/layout_end') %>

@@ -1,0 +1,103 @@
+<%- include('../partials/layout_start') %>
+<% const can_update = admin.type === 0 || allowed_urls.has('/update_product_price'); %>
+<% const can_history = admin.type === 0 || allowed_urls.has('/product_price_history'); %>
+    <h1 class="visually-hidden">Product Prices</h1>
+    <% if (can_update) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/update_product_price">Update Price</a></div><% } %>
+
+    <form method="get" action="/product_price_list" class="origin-panel origin-filters">
+      <div class="row g-2 align-items-end">
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="search_by">Search by</label>
+          <select class="form-select form-select-sm" id="search_by" name="search_by">
+            <option value="">All fields</option>
+            <% Object.entries(search_fields).forEach(([value, label]) => { %>
+              <option value="<%= value %>" <%= filters.search_by === value ? 'selected' : '' %>><%= label %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="q">Search</label>
+          <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Search…">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="from_date">Updated from</label>
+          <input type="date" class="form-control form-control-sm" id="from_date" name="from_date" value="<%= filters.from_date %>">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="to_date">Updated to</label>
+          <input type="date" class="form-control form-control-sm" id="to_date" name="to_date" value="<%= filters.to_date %>">
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="category_id">Category</label>
+          <select class="form-select form-select-sm" id="category_id" name="category_id">
+            <option value="">All</option>
+            <% categories.forEach((item) => { %>
+              <option value="<%= item._id %>" <%= filters.category_id === String(item._id) ? 'selected' : '' %>><%= item.name_en %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="price_type">Price type</label>
+          <select class="form-select form-select-sm" id="price_type" name="price_type">
+            <option value="">All</option>
+            <% price_types.forEach((item) => { %>
+              <option value="<%= item %>" <%= filters.price_type === item ? 'selected' : '' %>><%= item === 'RETAIL' ? 'Retail' : 'Wholesale' %></option>
+            <% }) %>
+          </select>
+        </div>
+        <div class="col-6 col-md-3">
+          <label class="form-label small mb-1" for="price_status">Status</label>
+          <select class="form-select form-select-sm" id="price_status" name="price_status">
+            <option value="">All</option>
+            <option value="set" <%= filters.price_status === 'set' ? 'selected' : '' %>>Price set</option>
+            <option value="not_set" <%= filters.price_status === 'not_set' ? 'selected' : '' %>>Not set</option>
+            <option value="scheduled" <%= filters.price_status === 'scheduled' ? 'selected' : '' %>>Change scheduled</option>
+          </select>
+        </div>
+      </div>
+      <%- include('../partials/pagination', { base_url: '/product_price_list' }) %>
+    </form>
+
+    <div class="origin-table-wrap">
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle origin-table">
+          <thead>
+            <tr><th>Product</th><th>SKU</th><th>Category</th><th>Selling Unit</th><th>Retail Price</th><th>Wholesale Price</th><th>Last Updated</th><th>Action</th></tr>
+          </thead>
+          <tbody>
+            <% if (!products.length) { %>
+              <tr><td colspan="8" class="text-center text-secondary py-4">No products found.</td></tr>
+            <% } %>
+            <% products.forEach((row) => { %>
+              <% const current = prices[String(row._id)] || {}; %>
+              <% const upcoming = scheduled[String(row._id)] || {}; %>
+              <tr>
+                <td><%= row.name_en %><% if (!row.is_active) { %> <span class="badge text-bg-secondary">Inactive</span><% } %><br><span class="small text-secondary"><%= row.name_so %></span></td>
+                <td class="text-nowrap"><strong><%= row.sku %></strong></td>
+                <td><%= row.category_id ? row.category_id.name_en : '—' %></td>
+                <td><%= row.selling_unit_id ? row.selling_unit_id.code : '—' %></td>
+                <% ['RETAIL', 'WHOLESALE'].forEach((type) => { %>
+                  <td class="text-nowrap">
+                    <span class="<%= current[type] ? '' : 'text-secondary' %>"><%= format_money(current[type] && current[type].amount_cents) %></span>
+                    <% if (upcoming[type]) { %><br><span class="small text-secondary">Next <%= format_money(upcoming[type].amount_cents) %> · <%= format_date(upcoming[type].effective_from) %></span><% } %>
+                  </td>
+                <% }) %>
+                <td class="text-nowrap"><%= format_date(last_updated[String(row._id)]) %></td>
+                <td>
+                  <% if (can_update || can_history) { %>
+                  <div class="dropdown">
+                    <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+                    <ul class="dropdown-menu dropdown-menu-end">
+                      <% if (can_update) { %><li><a class="dropdown-item" href="/update_product_price?id=<%= row._id %>">Update Price</a></li><% } %>
+                      <% if (can_history) { %><li><a class="dropdown-item" href="/product_price_history?product_id=<%= row._id %>">Price History</a></li><% } %>
+                    </ul>
+                  </div>
+                  <% } %>
+                </td>
+              </tr>
+            <% }) %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+<%- include('../partials/layout_end') %>

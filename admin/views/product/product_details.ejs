@@ -24,6 +24,11 @@
           <tr><th>Quantity increment</th><td><%= format_qty(product.increment_qty_base, unit) %> <span class="small text-secondary">(<%= product.increment_qty_base %> <%= unit ? unit.base_unit : '' %>)</span></td></tr>
           <tr><th>Low stock threshold</th><td><%= product.low_stock_threshold_base ? format_qty(product.low_stock_threshold_base, unit) : 'Not set' %></td></tr>
           <tr><th>Order types</th><td><%= [product.allow_one_time_order && 'One-time', product.allow_recurring_order && 'Recurring', product.allow_business_order && 'Business'].filter(Boolean).join(', ') || 'None' %></td></tr>
+          <tr><th>Retail price</th><td><%= format_money(current.RETAIL && current.RETAIL.amount_cents) %><%= current.RETAIL && unit ? ` per ${unit.code}` : '' %></td></tr>
+          <tr><th>Wholesale price</th><td><%= format_money(current.WHOLESALE && current.WHOLESALE.amount_cents) %><%= current.WHOLESALE && unit ? ` per ${unit.code}` : '' %>
+            <% if (admin.type === 0 || allowed_urls.has('/update_product_price')) { %> · <a href="/update_product_price?id=<%= product._id %>">Update price</a><% } %>
+            <% if (admin.type === 0 || allowed_urls.has('/product_price_history')) { %> · <a href="/product_price_history?product_id=<%= product._id %>">Price history</a><% } %>
+          </td></tr>
           <tr><th>Description</th><td><%= product.description || '—' %></td></tr>
           <tr><th>Storage guidance</th><td><%= product.storage_guidance || '—' %></td></tr>
           <tr><th>Image</th><td><%= product.image_key || 'No image (upload blocked until S3 credentials are configured)' %></td></tr>

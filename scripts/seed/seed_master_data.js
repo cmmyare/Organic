@@ -5,6 +5,7 @@ import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Product } from '../../shared/models/product.js';
+import { ProductPrice } from '../../shared/models/product_price.js';
 
 const categories = [
   { name_en: 'Fruits', name_so: 'Miro', sort_order: 1 },
@@ -17,7 +18,7 @@ const units = [
 ];
 
 export async function seed_master_data() {
-  await Promise.all([Category.createIndexes(), Unit.createIndexes(), Warehouse.createIndexes(), StorageZone.createIndexes(), Product.createIndexes()]);
+  await Promise.all([Category.createIndexes(), Unit.createIndexes(), Warehouse.createIndexes(), StorageZone.createIndexes(), Product.createIndexes(), ProductPrice.createIndexes()]);
   const options = { upsert: true, includeResultMetadata: true };
   let created = 0;
 

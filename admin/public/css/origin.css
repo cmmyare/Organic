@@ -186,6 +186,9 @@ body { background: var(--origin-page-bg); color: var(--origin-text); }
 }
 .origin-filters { margin-bottom: 12px; }
 .origin-filters .form-label { font-size: 13px; font-weight: 600; margin-bottom: 2px; }
+.origin-filter-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; margin-top: 10px; }
+.origin-apply { min-width: 200px; }
+@media (max-width: 575.98px) { .origin-apply { min-width: 120px; } }
 .origin-page-actions { text-align: center; margin-bottom: 12px; }
 .origin-form-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
 .origin-form-header h1 { font-size: 17px; font-weight: 600; color: var(--origin-navy); margin: 0; }
@@ -235,7 +238,9 @@ body { background: var(--origin-page-bg); color: var(--origin-text); }
   background: var(--origin-table-head-bg);
   color: var(--origin-icon);
 }
+.origin-thumb-lg { width: 64px; height: 64px; flex: none; }
 .origin-pre { max-width: 420px; white-space: pre-wrap; word-break: break-word; }
+.origin-reason { min-width: 180px; max-width: 320px; }
 
 .origin-status-ok { color: var(--origin-green); font-weight: 500; }
 .origin-status-bad { color: var(--origin-danger); font-weight: 500; }

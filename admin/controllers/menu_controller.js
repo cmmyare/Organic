@@ -3,6 +3,7 @@ import { Menu } from '../../shared/models/menu.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
+const search_fields = { title: 'Title', url: 'URL' };
 const url_pattern = /^\/[a-z0-9_\-/]*$/;
 const icon_pattern = /^[a-z0-9 _-]*$/;
 const menu_fields = 'title type parent_menu url icon sort_order is_hidden status';
@@ -10,6 +11,7 @@ const menu_fields = 'title type parent_menu url icon sort_order is_hidden status
 export async function list_menu(req, res) {
   const input = { ...req.query, ...req.body };
   const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, String(input.search_by)) ? String(input.search_by) : '';
   const status = ['0', '1'].includes(String(input.status)) ? String(input.status) : '';
   const type = ['parent', 'child', 'hidden'].includes(String(input.type)) ? String(input.type) : '';
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
@@ -17,7 +19,7 @@ export async function list_menu(req, res) {
   const filter = {};
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ title: pattern }, { url: pattern }];
+    filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.status = Number(status);
   if (type === 'hidden') filter.is_hidden = true;
@@ -29,7 +31,7 @@ export async function list_menu(req, res) {
     Menu.countDocuments(filter),
   ]);
   return res.render('menu/menu_list', {
-    title: 'Menu List', menus, filters: { q, status, type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+    title: 'Menu List', menus, search_fields, filters: { q, search_by, status, type }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
 
