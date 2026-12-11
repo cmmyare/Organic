@@ -284,6 +284,45 @@ test('new Day 7 pages and AJAX use immediate menu grants and CSRF', async () => 
   await buyer.agent.post('/save_purchase_order').send(input).expect(403);
 });
 
+test('supplier city multiselect validates selections and preserves existing city assignments', async () => {
+  const inactive = await City.create({
+    name_en: 'Inactive Supply City', name_so: 'Magaalo Aan Shaqayn', code: 'ISC', unique_id: 'CITY-ISC',
+    timezone: 'Africa/Mogadishu', is_active: false,
+  });
+  const add = await owner.agent.get('/add_supplier').expect(200);
+  assert.match(add.text, /<label[^>]+for="city_ids">Supply Cities<\/label>/);
+  assert.match(add.text, /<select[^>]+id="city_ids" name="city_ids" multiple/);
+  assert.match(add.text, /\/vendor\/select2\/js\/select2\.min\.js/);
+  assert.doesNotMatch(add.text, /Inactive Supply City/);
+  const fields = { name: 'Multi-City Supplier', supplier_type: 0, contact_name: 'Hassan', phone: '+252611234567',
+    location: 'Mogadishu', is_active: true };
+  for (const city_ids of [[], ids.city, [[ids.city]], [ids.city, new mongoose.Types.ObjectId()], [ids.city, inactive._id]]) {
+    await post(owner, '/save_supplier_details', { ...fields, city_ids }).expect(400)
+      .expect((response) => assert.ok(response.body.error.fields.city_ids));
+  }
+
+  const selected = [ids.city, ids.other_city];
+  const created = await post(owner, '/save_supplier_details', { ...fields, city_ids: [...selected, ids.city.toUpperCase()] }).expect(201);
+  const supplier_id = created.body.data.id;
+  const supplier = await Supplier.findById(supplier_id).lean();
+  assert.deepEqual(supplier.city_ids.map(String), selected);
+  for (const [city_id, name] of [[ids.city, 'Mogadishu'], [ids.other_city, 'Berbera']]) {
+    const edit = await owner.agent.get('/edit_supplier?id=' + supplier_id).expect(200);
+    assert.ok(edit.text.includes('<option value="' + city_id + '" selected>' + name + '</option>'));
+    const settings = await owner.agent.get('/get_city_procurement_settings?city_id=' + city_id).expect(200);
+    assert.ok(settings.body.data.suppliers.some((entry) => entry._id === supplier_id));
+  }
+
+  await post(owner, '/update_city_status', { id: ids.other_city, is_active: false }).expect(200);
+  const edit_inactive = await owner.agent.get('/edit_supplier?id=' + supplier_id).expect(200);
+  assert.ok(edit_inactive.text.includes('<option value="' + ids.other_city + '" selected>Berbera (inactive)</option>'));
+  await post(owner, '/update_supplier_details', { ...fields, id: supplier_id, city_ids: selected }).expect(200);
+  assert.deepEqual((await Supplier.findById(supplier_id).lean()).city_ids.map(String), selected);
+  await post(owner, '/update_city_status', { id: ids.other_city, is_active: true }).expect(200);
+  await post(owner, '/update_supplier_details', { ...fields, id: supplier_id, city_ids: [ids.city] }).expect(200);
+  assert.deepEqual((await Supplier.findById(supplier_id).lean()).city_ids.map(String), [ids.city]);
+});
+
 test('pricing is resolved by city and legacy prices remain visible as unassigned', async () => {
   await post(owner, '/save_product_price', { city_id: ids.city, product_id: ids.mango, retail_price: '0.50', wholesale_price: '0.30', change_reason: 'Opening price' }).expect(201);
   await post(owner, '/save_product_price', { city_id: ids.other_city, product_id: ids.mango, retail_price: '0.60', change_reason: 'Berbera opening price' }).expect(201);

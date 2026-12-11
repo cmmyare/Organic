@@ -64,6 +64,7 @@ required. Develop progressively according to the approved daily work plan.**
   resets to page 1. Server-side filtering and pagination (20 per page). No large headings or decorative cards.
   Add/edit/detail pages are separate pages registered as hidden "additional" menus. Hide actions the admin is not
   granted (`allowed_urls`), but the server is the authority.
+- For form fields that select multiple database records, render a native multiple select with `js_record_multiselect` and pass `record_multiselect: true` to the view. Use record IDs as option values. The shared Select2 setup handles search, removable selections and both admin themes.
 - Admin theme (founder, 2026-12-08): navy/white/green operational palette as CSS variables in `public/css/origin.css`
   (navy #0B2863, action green #198754, page #F3F6FC, table head #EDF1F7, border #DEE2E6, icons #8DA0BF, text
   #344054, active #EAF2FF) with a `[data-bs-theme="dark"]` override. The forest/leaf ORIGIN brand tokens

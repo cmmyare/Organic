@@ -40,7 +40,7 @@ export async function supplier_form(req, res) {
   if (editing && !supplier) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Supplier not found.' });
   const cities = await City.find({ $or: [{ is_active: true }, { _id: { $in: supplier?.city_ids || [] } }] }).select('name_en is_active').sort({ name_en: 1 }).lean();
   const title = details ? `Supplier Details — ${supplier.name}` : supplier ? `Edit Supplier — ${supplier.name}` : 'Add Supplier';
-  return res.render('supplier/supplier_form', { title, active_url: '/supplier_list', supplier, details, cities, supplier_types });
+  return res.render('supplier/supplier_form', { title, active_url: '/supplier_list', supplier, details, cities, supplier_types, record_multiselect: true });
 }
 
 export async function save_supplier(req, res) {
@@ -51,14 +51,23 @@ export async function save_supplier(req, res) {
   if (editing && !before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Supplier not found.' } });
   const phone = String(body.phone || '').trim().replace(/[\s().-]/g, '').replace(/^00/, '+');
   const email = String(body.email || '').trim().toLowerCase();
-  const city_ids = Array.isArray(body.city_ids) ? [...new Set(body.city_ids.map(String))] : [];
+  const fields = {};
+  const city_ids = new Set();
+  if (Array.isArray(body.city_ids)) {
+    for (const city_id of body.city_ids) {
+      if (!(typeof city_id === 'string' && mongoose.isObjectIdOrHexString(city_id))) {
+        fields.city_ids = 'Choose valid supply cities.';
+        break;
+      }
+      city_ids.add(city_id.toLowerCase());
+    }
+  }
   const values = {
     name: String(body.name || '').trim().replace(/\s+/g, ' '), supplier_type: Number(body.supplier_type),
     contact_name: String(body.contact_name || '').trim(), phone, email: email || null,
     location: String(body.location || '').trim(), address: String(body.address || '').trim().slice(0, 300),
-    notes: String(body.notes || '').trim().slice(0, 1000), is_active: body.is_active, city_ids, updated_by: req.admin._id,
+    notes: String(body.notes || '').trim().slice(0, 1000), is_active: body.is_active, city_ids: [...city_ids], updated_by: req.admin._id,
   };
-  const fields = {};
   if (!values.name || values.name.length > 100) fields.name = 'Enter a supplier name of up to 100 characters.';
   if (!values.contact_name || values.contact_name.length > 100) fields.contact_name = 'Enter a contact name of up to 100 characters.';
   if (!values.location || values.location.length > 150) fields.location = 'Enter a physical location of up to 150 characters.';
@@ -66,9 +75,14 @@ export async function save_supplier(req, res) {
   if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) fields.email = 'Enter a valid email address.';
   if (!valid_code(body.supplier_type, supplier_types)) fields.supplier_type = 'Choose a supplier type.';
   if (typeof values.is_active !== 'boolean') fields.is_active = 'Choose an active status.';
-  if (!city_ids.length || city_ids.length > 100 || city_ids.some((city_id) => !mongoose.isValidObjectId(city_id)) ||
-      await City.countDocuments({ _id: { $in: city_ids }, $or: [{ is_active: true }, { _id: { $in: before?.city_ids || [] } }] }) !== city_ids.length) {
-    fields.city_ids = 'Choose at least one valid operating city.';
+  if (!fields.city_ids) {
+    if (!city_ids.size) fields.city_ids = 'Choose at least one supply city.';
+    else if (city_ids.size > 100) fields.city_ids = 'Choose at most 100 supply cities.';
+    else {
+      const available = await City.countDocuments({ _id: { $in: values.city_ids },
+        $or: [{ is_active: true }, { _id: { $in: before?.city_ids ?? [] } }] });
+      if (available !== city_ids.size) fields.city_ids = 'Some selected supply cities are unavailable.';
+    }
   }
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: fields.city_ids || 'Check the highlighted fields.', fields } });

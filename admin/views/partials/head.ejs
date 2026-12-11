@@ -8,6 +8,9 @@
   <link rel="icon" href="/public/images/logo.svg" type="image/svg+xml">
   <script src="/public/js/theme.js"></script>
   <link rel="stylesheet" href="/vendor/bootstrap/css/bootstrap.min.css">
+  <% if (typeof record_multiselect !== 'undefined' && record_multiselect) { %>
+    <link rel="stylesheet" href="/vendor/select2/css/select2.min.css">
+  <% } %>
   <link rel="stylesheet" href="/public/css/origin.css">
 </head>
 <body>

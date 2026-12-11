@@ -1,4 +1,15 @@
 $.ajaxSetup({ headers: { 'X-CSRF-Token': $('meta[name="csrf-token"]').attr('content') } });
+
+const record_multiselects = $('select.js_record_multiselect');
+if (record_multiselects.length && $.fn.select2) {
+  record_multiselects.select2({
+    width: '100%',
+    closeOnSelect: false,
+    scrollAfterSelect: true,
+    selectionCssClass: 'origin-record-selection',
+    dropdownCssClass: 'origin-record-dropdown',
+  });
+}
 $(document).ajaxError(function (event, xhr) {
   if (xhr.status === 401) window.location.href = '/login';
 });

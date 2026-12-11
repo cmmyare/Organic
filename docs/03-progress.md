@@ -15,6 +15,10 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-11 · Supplier Supply Cities picker
+
+Add and Edit Supplier use a searchable Select2 multiselect. Selections are removable, and assigned cities load when editing. The server validates and deduplicates `city_ids`, which purchase order eligibility uses. The shared control supports both admin themes and is documented in CLAUDE.md. All 98 tests and lint passed. Chrome verified search, keeping the dropdown open, tag removal, saving and reopening the supplier, and both themes.
+
 ## 2026-12-11 · Simplified city storage types
 
 The city form saves storage type names and active switches with the city. Newly created cities start with an empty list. Storage zones reference a type by ObjectId, which stays the same after renaming or disabling the type. Removing a type used by a zone is blocked.

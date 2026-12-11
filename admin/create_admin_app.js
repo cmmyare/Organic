@@ -64,6 +64,7 @@ export function create_admin_app({
   app.use('/public', express.static(path.join(admin_dir, 'public'), { maxAge: '1h' }));
   app.use('/vendor/bootstrap', express.static(path.join(node_modules_dir, 'bootstrap', 'dist'), { maxAge: '7d' }));
   app.use('/vendor/jquery', express.static(path.join(node_modules_dir, 'jquery', 'dist'), { maxAge: '7d' }));
+  app.use('/vendor/select2', express.static(path.join(node_modules_dir, 'select2', 'dist'), { maxAge: '7d' }));
 
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use(express.json({ limit: '20kb' }));

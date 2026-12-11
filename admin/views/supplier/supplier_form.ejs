@@ -20,11 +20,16 @@
           <% supplier_types.forEach((label, index) => { %><option value="<%= index %>" <%= supplier?.supplier_type === index ? 'selected' : '' %>><%= label %></option><% }) %>
         </select><div class="invalid-feedback"></div>
       </div>
-      <div class="col-md-4"><div class="form-label">Operating cities</div>
-        <% for (const city of cities) { %>
-          <div class="form-check"><input class="form-check-input" type="checkbox" name="city_ids" data-list="true" id="city_<%= city._id %>" value="<%= city._id %>" <%= supplier?.city_ids.map(String).includes(String(city._id)) ? 'checked' : '' %>>
-          <label class="form-check-label" for="city_<%= city._id %>"><%= city.name_en %><%= city.is_active ? '' : ' (inactive)' %></label></div>
-        <% } %>
+      <div class="col-md-4">
+        <label class="form-label" for="city_ids">Supply Cities</label>
+        <select class="form-select js_record_multiselect" id="city_ids" name="city_ids" multiple required
+          data-placeholder="Search supply cities" data-maximum-selection-length="100" <% if (details) { %>disabled<% } %>>
+          <% const assigned_cities = new Set(supplier?.city_ids?.map(String)); %>
+          <% for (const city of cities) { %>
+            <option value="<%= city._id %>" <% if (assigned_cities.has(String(city._id))) { %>selected<% } %>><%= city.name_en %><% if (!city.is_active) { %> (inactive)<% } %></option>
+          <% } %>
+        </select>
+        <div class="invalid-feedback"></div>
         <% if (!cities.length) { %><p class="small text-secondary mb-0">Add an active city before registering a supplier.</p><% } %>
       </div>
       <div class="col-md-4 align-self-end pb-2"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <%= supplier?.is_active !== false ? 'checked' : '' %>> <label class="form-check-label" for="is_active">Active</label></div>
