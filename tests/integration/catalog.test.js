@@ -313,6 +313,8 @@ test('a concurrent zone assignment cannot leave a removed type referenced', asyn
 });
 
 test('products: count and weight quantities, references, SKU, no stock', async () => {
+  const stock_collections = ['stock_receipts', 'inventory_batches', 'stock_movements'];
+  const stock_counts = await Promise.all(stock_collections.map((name) => mongoose.connection.db.collection(name).countDocuments()));
   const owner = await sign_in(owner_email);
   const mango = await post_json(owner, '/save_product_details', {
     name_en: 'Mango', name_so: 'Cambe', sku: 'frt-mango', category_id: ids.fruits, selling_unit_id: ids.pcs,
@@ -369,8 +371,8 @@ test('products: count and weight quantities, references, SKU, no stock', async (
   assert.match(details.text, /0.5 KG/);
   assert.match(details.text, /20 KG/);
 
-  const collections = (await mongoose.connection.db.listCollections().toArray()).map((collection) => collection.name);
-  assert.ok(!collections.some((name) => name.startsWith('inventory')), 'registering products creates no stock records');
+  const current_stock_counts = await Promise.all(stock_collections.map((name) => mongoose.connection.db.collection(name).countDocuments()));
+  assert.deepEqual(current_stock_counts, stock_counts, 'registering products creates no stock records');
 });
 
 test('a unit used by products cannot change its type, base unit or conversion factor', async () => {

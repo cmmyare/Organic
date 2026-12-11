@@ -19,6 +19,8 @@ import product_price_routes from './routes/product_price.js';
 import city_routes from './routes/city.js';
 import supplier_routes from './routes/supplier.js';
 import purchase_order_routes from './routes/purchase_order.js';
+import stock_receipt_routes from './routes/stock_receipt.js';
+import inventory_routes from './routes/inventory.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
 const node_modules_dir = path.join(admin_dir, '..', 'node_modules');
@@ -51,6 +53,10 @@ export function create_admin_app({
     const integer = BigInt(value);
     return String(integer / 100n) + '.' + String(integer % 100n).padStart(2, '0');
   };
+  app.locals.format_inventory_qty = (quantity, factor, code) => {
+    if (!Number.isFinite(quantity) || !factor || !code) return '—';
+    return (quantity / factor).toLocaleString('en-US', { maximumFractionDigits: 9 }) + ' ' + code;
+  };
   app.locals.format_money = (cents) => {
     if (!Number.isSafeInteger(cents)) return 'Not Set';
     return `$${Math.floor(cents / 100).toLocaleString('en-US')}.${String(cents % 100).padStart(2, '0')}`;
@@ -67,6 +73,7 @@ export function create_admin_app({
   app.use('/vendor/select2', express.static(path.join(node_modules_dir, 'select2', 'dist'), { maxAge: '7d' }));
 
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
+  app.use('/confirm_stock_receiving', express.json({ limit: '128kb' }));
   app.use(express.json({ limit: '20kb' }));
   app.use(session({
     name: session_cookie_name,
@@ -100,6 +107,8 @@ export function create_admin_app({
   city_routes(app);
   supplier_routes(app);
   purchase_order_routes(app);
+  stock_receipt_routes(app);
+  inventory_routes(app);
 
   app.use((req, res) => {
     res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'The page you requested does not exist.' });

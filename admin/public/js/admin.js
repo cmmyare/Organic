@@ -643,3 +643,127 @@ $(function () {
   if (original_city) load_settings(true);
   else calculate_preview();
 });
+
+$(function () {
+  const $form = $('#stock_receiving_form');
+  if (!$form.length) return;
+  const $review = $('#review_stock_receiving');
+  const $confirm = $('#confirm_stock_receiving');
+  const $alert = $form.find('.form_alert');
+  const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('confirm_receiving_modal'));
+
+  function quantity_base(value, factor) {
+    const match = /^(\d{1,16})(?:\.(\d{1,9}))?$/.exec(value.trim());
+    if (!match || !Number.isSafeInteger(factor) || factor < 1) return null;
+    const fraction = match[2] ?? '';
+    const divisor = 10n ** BigInt(fraction.length);
+    const numerator = BigInt(match[1] + fraction) * BigInt(factor);
+    if (numerator % divisor || numerator / divisor > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+    return numerator / divisor;
+  }
+
+  $form.on('change', '.js_receive_selected', function () {
+    const $item = $(this).closest('.js_receive_item');
+    $item.find('[data-receipt-field]').prop('disabled', !this.checked);
+    $item.find('.js_receive_options').toggleClass('d-none', !this.checked);
+    $review.prop('disabled', !$form.find('.js_receive_selected:checked').length);
+  });
+
+  $form.on('input', '[data-receipt-field]', function () {
+    const $item = $(this).closest('.js_receive_item');
+    const field = this.dataset.receiptField;
+    const purchase_value = $item.find('[data-receipt-field="received_purchase_quantity"]').val();
+    const purchase_qty = quantity_base(purchase_value, $item.data('purchase-factor'));
+    const selling_factor = $item.data('selling-factor');
+    const $actual = $item.find('[data-receipt-field="actual_quantity"]');
+    const $accepted = $item.find('[data-receipt-field="accepted_quantity"]');
+    const $variance = $item.find('.js_receipt_variance').text('—');
+    if (field === 'actual_quantity') $actual.data('manual', true);
+    if (field === 'accepted_quantity') $accepted.data('manual', true);
+    if (!purchase_qty) return;
+    const ordered = BigInt($item.data('ordered'));
+    const before = BigInt($item.data('previous'));
+    if (purchase_qty > ordered - before) return;
+    let expected;
+    const direct_weight = $item.data('direct-weight');
+    const same_count = $item.data('same-count');
+    if (direct_weight) expected = purchase_qty;
+    else if (same_count) expected = quantity_base(purchase_value, selling_factor);
+    else if (Number.isSafeInteger($item.data('expected'))) {
+      const whole = 2n * BigInt($item.data('expected'));
+      expected = (whole * (before + purchase_qty) + ordered) / (2n * ordered) - (whole * before + ordered) / (2n * ordered);
+    }
+    if (field === 'received_purchase_quantity' && (direct_weight || same_count) && !$actual.data('manual') && expected !== null) {
+      $actual.val((Number(expected) / selling_factor).toLocaleString('en-US', { maximumFractionDigits: 9, useGrouping: false }));
+    }
+    const actual = quantity_base($actual.val(), selling_factor);
+    if (actual === null) return;
+    if (!$accepted.data('manual') && ['actual_quantity', 'received_purchase_quantity'].includes(field)) $accepted.val($actual.val());
+    if (expected === undefined || expected === null) return;
+    const variance = Number(actual - expected) / selling_factor;
+    let label = variance.toLocaleString('en-US', { maximumFractionDigits: 9, signDisplay: 'exceptZero' });
+    label += ' ' + $item.data('selling-unit');
+    $variance.text(label);
+  });
+
+  $form.on('submit', function (event) {
+    event.preventDefault();
+    if (!$review.prop('disabled')) modal.show();
+  });
+
+  $confirm.on('click', async function () {
+    const fields = Object.fromEntries(new FormData($form[0]));
+    fields.revision = Number(fields.revision);
+    fields.items = [];
+    for (const selected of $form.find('.js_receive_selected:checked')) {
+      const item = selected.closest('.js_receive_item');
+      const row = { purchase_order_item_id: item.dataset.id };
+      for (const input of item.querySelectorAll('[data-receipt-field]')) row[input.dataset.receiptField] = input.value;
+      fields.items.push(row);
+    }
+    $confirm.add($review).prop('disabled', true);
+    $alert.addClass('d-none');
+    modal.hide();
+    try {
+      const response = await $.ajax({ url: '/confirm_stock_receiving', method: 'POST', contentType: 'application/json', data: JSON.stringify(fields), dataType: 'json' });
+      const receipt = document.getElementById('receipt_navigation');
+      const purchase = document.getElementById('receiving_back');
+      if (receipt) {
+        receipt.elements.namedItem('id').value = response.data.id;
+        receipt.submit();
+      } else if (purchase) purchase.submit();
+      else if ($form.data('receipt-list-url')) window.location.href = $form.data('receipt-list-url');
+      else {
+        $form.find('input, select').prop('disabled', true);
+        $form.find('.js_receiving_back').text('Back');
+        $alert.removeClass('d-none alert-danger').addClass('alert-success').text('Confirmed ' + response.data.unique_id + '.');
+        window.scrollTo(0, 0);
+      }
+    } catch (xhr) {
+      $alert.removeClass('d-none').text(xhr.responseJSON?.error?.message ?? 'Receiving could not be confirmed. Try again.');
+      $confirm.add($review).prop('disabled', false);
+      window.scrollTo(0, 0);
+    }
+  });
+});
+
+$(function () {
+  const $filters = $('.js_inventory_filters');
+  if (!$filters.length) return;
+  for (const [parent, child] of [['category_id', 'product_id'], ['warehouse_id', 'storage_zone_id'], ['city_id', 'warehouse_id']]) {
+    const $parent = $filters.find('[name="' + parent + '"]');
+    const $child = $filters.find('[name="' + child + '"]');
+    $parent.on('change', function () {
+      for (const option of $child.find('option').slice(1)) {
+        option.disabled = Boolean(this.value && option.dataset.parentId !== this.value);
+        if (child === 'storage_zone_id') {
+          const city = $filters.find('[name="city_id"]').val();
+          if (city && option.dataset.cityId !== city) option.disabled = true;
+        }
+        option.hidden = option.disabled;
+      }
+      if ($child.find('option:selected').prop('disabled')) $child.val('');
+      $child.trigger('change');
+    }).trigger('change');
+  }
+});

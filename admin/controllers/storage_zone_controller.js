@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { City } from '../../shared/models/city.js';
+import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
@@ -139,6 +140,9 @@ export async function save_storage_zone_details(req, res) {
       if (editing) {
         if (mongoose.isValidObjectId(body.id)) before = await StorageZone.findById(body.id).select(zone_fields).session(session).lean();
         if (!before) return { status: 404, code: 'NOT_FOUND', message: 'Storage zone not found.' };
+        if (String(before.warehouse_id) !== values.warehouse_id && await InventoryBatch.exists({ storage_zone_id: before._id }).session(session)) {
+          return { status: 409, field: 'warehouse_id', message: 'A storage zone with inventory history cannot move to another warehouse.' };
+        }
       }
       const warehouse = await Warehouse.findById(values.warehouse_id).select('city_id is_active').session(session).lean();
       if (!warehouse) return { status: 400, field: 'warehouse_id', message: 'Choose a warehouse.' };

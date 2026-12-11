@@ -27,6 +27,7 @@
     <% for (const order of orders) {
       const editable = order.status === 0 && can('/edit_purchase_order');
       const confirmable = order.status === 0 && can('/confirm_purchase_order');
+      const receivable = order.can_receive && can('/receive_stock');
       const cancellable = (order.status === 0 || order.status === 1) && order.receipt_count === 0 && can('/cancel_purchase_order');
     %>
       <tr>
@@ -34,7 +35,7 @@
         <td><%= order.items.length %></td><td class="text-nowrap"><%= order.purchase_date.toISOString().slice(0, 10) %></td>
         <td class="text-nowrap"><%= order.expected_delivery_date?.toISOString().slice(0, 10) || '—' %></td>
         <td class="text-nowrap"><%= format_money(order.total_amount_cents) %></td><td><%= purchase_statuses[order.status] %></td><td><%= order.created_by?.name || '—' %></td>
-        <td><% if (can('/purchase_order_details') || editable || confirmable || cancellable) { %>
+        <td><% if (can('/purchase_order_details') || editable || confirmable || cancellable || receivable) { %>
           <div class="dropdown">
             <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
             <ul class="dropdown-menu dropdown-menu-end">
@@ -42,6 +43,7 @@
                 [can('/purchase_order_details'), '/purchase_order_details', 'View Details'],
                 [editable, '/edit_purchase_order', 'Edit Draft'],
                 [confirmable, '/confirm_purchase_order', 'Confirm Purchase'],
+                [receivable, '/receive_stock', 'Receive Stock'],
               ]) { if (allowed) { %>
                 <li><form method="post" action="<%= url %>">
                   <input type="hidden" name="_csrf" value="<%= csrf_token %>">

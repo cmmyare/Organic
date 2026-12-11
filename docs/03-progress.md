@@ -15,6 +15,33 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-11 · Day 08 stock receiving and inventory
+
+**Status: Complete.** The six Day 08 menus and three collection index sets were installed and verified on the configured `organic` development database. Receipt transactions were exercised on an isolated MongoDB replica set.
+
+Receipts record the purchase units delivered separately from the actual quantities accepted, held or rejected. The administrator explains variances and quality discrepancies before confirmation. A purchase moves to Partially Received or Received based on the purchase units outstanding. A receipt makes cancellation unavailable, and its historical costs and quality notes remain readable.
+
+Three indexed collections store receipts, batches and movements. A MongoDB transaction writes the confirmed receipt, separate accepted and held batches, one movement per batch, purchase totals and status, and activity logs. A unique per-purchase idempotency key returns the same receipt on retry, and a revision check prevents stale confirmations. Stock Overview derives on-hand and available quantities from actual batches.
+
+Files added:
+
+- `shared/models/`: `stock_receipt.js`, `inventory_batch.js`, `stock_movement.js`
+- `admin/controllers/`: `stock_receipt_controller.js`, `inventory_controller.js`. `admin/routes/`: `stock_receipt.js`, `inventory.js`
+- `admin/views/stock_receipt/`: `receive_stock.ejs`, `stock_receipt_list.ejs`, `stock_receipt_details.ejs`. `admin/views/inventory/`: `inventory_list.ejs`, `inventory_batch_details.ejs`
+- `admin/views/partials/`: `receiving_dates.ejs`, `stock_record_action.ejs`
+- `tests/integration/receiving.test.js`
+
+Files updated:
+
+- `admin/controllers/`: `purchase_order_controller.js`, `product_controller.js`, `storage_zone_controller.js`
+- `admin/views/purchase_order/`: `purchase_order_list.ejs`, `purchase_order_details.ejs`. Also `admin/views/product/add_product.ejs` and `admin/views/partials/list_select.ejs`
+- `admin/create_admin_app.js`, `admin/middleware/auth.js`, `admin/public/js/admin.js`
+- `shared/models/purchase_order.js`, `shared/models/activity_log.js`, `shared/config/logger.js`
+- `scripts/seed/seed_master_data.js`, `scripts/seed/seed_menus.js`, `tests/integration/admin_management.test.js`, `tests/integration/catalog.test.js`
+- `README.md`, `CLAUDE.md`, `docs/01-master-spec.md`, `docs/03-progress.md`
+
+Baseline: 102 tests and lint passed. Final: 107 tests and lint passed, including rollback on movement failure and duplicate and competing receiving submissions. Chrome verified the 3-box then 2-box Mango example, held and rejected quantities, protected POST navigation, duplicate-click prevention, Stock Overview and batch drill-down, and the 25.235 KG Potato receipt. Stock adjustments, hold release, wastage, transfers, refunds, payments, order reservations, FEFO allocation, schedules and mobile APIs remain later work.
+
 ## 2026-12-11 · Purchase IDs and navigation
 
 New orders use an independent `PU-N` counter in the purchase transaction. Edit and confirmation preserve the ID. Purchase details, edit, confirmation preview, and supplier purchase history open through CSRF-protected POST forms. The configured database preview found one legacy purchase eligible for `PU-1`. The migration was applied twice on a test database and left the configured purchase untouched.

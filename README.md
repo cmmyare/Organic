@@ -42,8 +42,7 @@ type 0 admin exists.
 npm run seed:menus
 ```
 
-Creates the sidebar menus (Dashboard; Settings → Cities; Procurement → Suppliers and Purchase Orders; Products → Categories, Units, Product List, Product Prices; Inventory → Warehouses, Storage
-Zones; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit/detail/update-price/price-history pages, plus the
+Creates the sidebar menus (Dashboard; Settings → Cities; Procurement → Suppliers, Purchase Orders and Stock Receipts; Products → Categories, Units, Product List, Product Prices; Inventory → Warehouses, Storage Zones, Stock Overview and Inventory Batches; Administration → Admin List, Menu List, Activity Logs) and the hidden action and detail pages, plus the
 `admins`/`menus`/`activity_logs` indexes. Safe to run again: it only inserts menus that are missing.
 After that, manage menus and administrators from the admin panel (Administration).
 
@@ -117,6 +116,20 @@ The report previews ObjectIds for existing city storage types and matches legacy
 2. Open **Inventory → Storage Zones → Add**. Select a warehouse, then switch to a warehouse in another city. Verify the choices refresh and the earlier selection clears.
 3. Disable a type already used by a zone. Verify the zone still displays its type and that the Add form omits it. Remove an unused type from the city and save. The server will ask you to disable any referenced type you try to remove.
 4. Create and edit a warehouse and storage zone. Verify the generated `WRH-N` and `STR-N` codes stay fixed after editing.
+
+## Day 8 stock receiving
+
+Use a MongoDB replica set or Atlas cluster. Run `npm run seed:master_data` to create the receipt, batch and movement indexes and `npm run seed:menus` to register their menus. Both seeds are idempotent. Grant Sub Admins **Receive Stock** separately from purchase viewing. Stock Receipt Details and Inventory Batch Details also have their own grants.
+
+| Method | Page or action |
+|---|---|
+| POST | `/receive_stock`, `/confirm_stock_receiving`, `/stock_receipt_details`, `/inventory_batch_details` |
+| GET | `/stock_receipt_list`, `/inventory_batch_list`, `/stock_overview` |
+
+1. Configure active storage types in the purchase city and add eligible zones in the destination warehouse. Add BOX from Products → Units if needed. Confirm a test purchase for 5 boxes of Mango, expected 10 PCS per box, totaling $30 after charges.
+2. Select **Receive Stock** from the purchase. Receive 3 boxes with 30 actual PCS, 28 accepted, 1 on hold and 1 rejected. Assign zones for the accepted and held stock, add quality notes and confirm. Check that the purchase has 2 boxes outstanding, 28 PCS available and 1 PCS held.
+3. Receive the remaining 2 boxes with all 20 PCS accepted. Verify that the purchase is Received, that 49 PCS are on hand and 48 PCS are available, and that the rejected piece appears only on the receipt. Verify that the two receipts allocate a combined $30 and the receipt details show the batch IDs.
+4. Confirm and receive a separate test purchase for 25.235 KG of Potato. Verify that Inventory Batches displays 25.235 KG and stores 25,235 base grams. Leave expiry blank on one batch to check the no-expiry warning, and use a past receipt with an elapsed expiry to verify that expired stock is excluded from availability.
 
 ## Run
 

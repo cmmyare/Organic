@@ -9,6 +9,7 @@ const item_schema = new mongoose.Schema({
   sku: { type: String, required: true },
   selling_unit_id: { type: object_id, ref: 'unit' },
   selling_unit_code: String,
+  selling_unit_type: String,
   selling_conversion_factor: { type: Number, min: 1, validate: Number.isSafeInteger },
   purchase_unit_id: { type: object_id, ref: 'unit', required: true },
   purchase_unit_code: { type: String, required: true },
@@ -20,7 +21,12 @@ const item_schema = new mongoose.Schema({
   expected_inventory_qty_base: { type: Number, min: 1, validate: Number.isSafeInteger },
   unit_cost_cents: cents,
   line_total_cents: cents,
-}, { _id: false });
+  received_purchase_quantity_base: { type: Number, min: 0, validate: Number.isSafeInteger },
+  actual_received_quantity_base: { type: Number, min: 0, validate: Number.isSafeInteger },
+  accepted_quantity_base: { type: Number, min: 0, validate: Number.isSafeInteger },
+  hold_quantity_base: { type: Number, min: 0, validate: Number.isSafeInteger },
+  rejected_quantity_base: { type: Number, min: 0, validate: Number.isSafeInteger },
+});
 
 const applied_charge_schema = new mongoose.Schema({
   charge_id: { type: object_id, required: true },

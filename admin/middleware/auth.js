@@ -40,6 +40,7 @@ export const action_routes = {
   '/get_city_procurement_settings': ['/add_purchase_order', '/edit_purchase_order'],
   '/save_purchase_order': '/add_purchase_order',
   '/update_purchase_order': '/edit_purchase_order',
+  '/confirm_stock_receiving': '/receive_stock',
 };
 
 export function csrf_protect(req, res, next) {

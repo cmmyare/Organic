@@ -5,6 +5,7 @@ import { Category } from '../../shared/models/category.js';
 import { Unit } from '../../shared/models/unit.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
+import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { get_current_prices } from '../../shared/services/pricing.js';
 
 const page_size = 20;
@@ -64,12 +65,15 @@ export async function edit_product(req, res) {
   const id = String(req.body.id || '');
   const target = mongoose.isValidObjectId(id) ? await Product.findById(id).select(product_fields).lean() : null;
   if (!target) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Product not found.' });
-  const [categories, units, has_prices] = await Promise.all([
+  const [categories, units, has_prices, has_batches] = await Promise.all([
     Category.find({ $or: [{ is_active: true }, { _id: target.category_id }] }).select('name_en is_active').sort({ sort_order: 1, name_en: 1 }).lean(),
     Unit.find({ $or: [{ is_active: true }, { _id: target.selling_unit_id }] }).select(unit_fields).sort({ code: 1 }).lean(),
     ProductPrice.exists({ product_id: target._id }),
+    InventoryBatch.exists({ product_id: target._id }),
   ]);
-  return res.render('product/add_product', { title: 'Edit Product', active_url: '/product_list', target, categories, units, unit_locked: Boolean(has_prices) });
+  return res.render('product/add_product', {
+    title: 'Edit Product', active_url: '/product_list', target, categories, units, unit_locked: Boolean(has_prices ?? has_batches), has_prices: Boolean(has_prices),
+  });
 }
 
 export async function product_details(req, res) {
@@ -153,7 +157,7 @@ export async function save_product_details(req, res) {
 export async function update_product_details(req, res) {
   const body = req.body || {};
   const id = String(body.id || '');
-  const before = mongoose.isValidObjectId(id) ? await Product.findById(id).select(product_fields).lean() : null;
+  const before = mongoose.isValidObjectId(id) ? await Product.findById(id).select(product_fields + ' __v').lean() : null;
   if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Product not found.' }, request_id: req.id });
 
   const values = {
@@ -177,8 +181,9 @@ export async function update_product_details(req, res) {
   if (!values.name_so) fields.name_so = 'Enter the Somali name.';
   if (!sku_pattern.test(values.sku)) fields.sku = 'Use 2-40 capital letters, digits, - or _.';
   else if (await Product.exists({ sku: values.sku, _id: { $ne: before._id } })) fields.sku = 'Another product already uses this SKU.';
-  if (values.selling_unit_id !== String(before.selling_unit_id) && await ProductPrice.exists({ product_id: before._id })) {
-    fields.selling_unit_id = 'The selling unit cannot change after prices are set: prices are per selling unit.';
+  if (values.selling_unit_id !== String(before.selling_unit_id)) {
+    if (await ProductPrice.exists({ product_id: before._id })) fields.selling_unit_id = 'The selling unit cannot change after prices are set: prices are per selling unit.';
+    else if (await InventoryBatch.exists({ product_id: before._id })) fields.selling_unit_id = 'The selling unit cannot change after inventory is received.';
   }
   const [category, unit] = await Promise.all([
     mongoose.isValidObjectId(values.category_id) ? Category.findOne({ _id: values.category_id, is_active: true }).select('_id').lean() : null,
@@ -208,7 +213,8 @@ export async function update_product_details(req, res) {
   }
 
   try {
-    await Product.updateOne({ _id: before._id }, { $set: values });
+    const updated = await Product.updateOne({ _id: before._id, __v: before.__v ?? { $exists: false } }, { $set: values, $inc: { __v: 1 } });
+    if (!updated.matchedCount) return res.status(409).json({ success: false, error: { code: 'PRODUCT_CHANGED', message: 'The product changed. Reload it before saving.' } });
   } catch (error) {
     if (error.code !== 11000) throw error;
     return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'Another product already uses this SKU.' }, request_id: req.id });

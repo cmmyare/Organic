@@ -1,0 +1,111 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<% const back_url = can('/purchase_order_list') ? '/purchase_order_list' : '/dashboard'; %>
+<div class="origin-form-header"><h1><%= title %></h1></div>
+<section class="origin-panel mb-3">
+  <dl class="row mb-0">
+    <% for (const [label, value] of [
+      ['Purchase ID', order.unique_id], ['Supplier', order.supplier_snapshot.name], ['City', order.city_name], ['Destination Warehouse', order.warehouse_name],
+      ['Purchase Date', order.purchase_date.toISOString().slice(0, 10)], ['Expected Delivery', order.expected_delivery_date?.toISOString().slice(0, 10)],
+      ['Purchase Status', purchase_statuses[order.status]],
+    ]) { %>
+      <div class="col-6 col-lg-3"><dt><%= label %></dt><dd><%= value ?? '—' %></dd></div>
+    <% } %>
+  </dl>
+</section>
+<form id="stock_receiving_form" <% if (can('/stock_receipt_list')) { %>data-receipt-list-url="/stock_receipt_list"<% } %>>
+  <input type="hidden" name="id" value="<%= order._id %>">
+  <input type="hidden" name="revision" value="<%= order.revision %>">
+  <input type="hidden" name="idempotency_key" value="<%= idempotency_key %>">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <section class="origin-panel mb-3">
+    <div class="row g-3 align-items-end mb-3">
+      <div class="col-sm-4"><label for="received_at" class="form-label">Received date and time</label>
+        <input class="form-control form-control-sm" id="received_at" name="received_at" type="datetime-local" value="<%= received_at %>" required></div>
+      <div class="col-sm-8"><label for="receiving_notes" class="form-label">Receiving notes</label>
+        <input class="form-control form-control-sm" id="receiving_notes" name="notes" maxlength="1000"></div>
+    </div>
+    <h2 class="h5">Receiving Items</h2>
+    <p class="small text-secondary mb-2">Select the items that arrived and verify the actual quantities. Use Quality and Storage to assign zones and record discrepancies.</p>
+    <% if (!zones.length) { %><p class="alert alert-warning py-2">Configure an active storage zone for this warehouse before accepting or holding stock.</p><% } %>
+    <div class="table-responsive"><table class="table table-sm origin-table align-middle origin-purchase-items">
+      <thead><tr><th scope="col">Receive</th><th scope="col">Product</th><th scope="col">Purchase Unit</th><th scope="col">Ordered Qty</th>
+        <th scope="col">Previously Received</th><th scope="col">Remaining Qty</th><th scope="col">Receiving Qty</th><th scope="col">Selling Unit</th>
+        <th scope="col">Actual Qty</th><th scope="col">Accepted Qty</th><th scope="col">Hold Qty</th><th scope="col">Rejected Qty</th><th scope="col">Variance</th></tr></thead>
+      <% for (const item of items) {
+        const remaining = item.ordered_quantity_base - item.received_purchase_quantity_base;
+        const selectable = remaining > 0 && item.can_receive;
+      %>
+        <tbody class="js_receive_item" data-id="<%= item._id %>" data-purchase-factor="<%= item.purchase_factor %>" data-selling-factor="<%= item.selling_conversion_factor %>"
+          data-selling-unit="<%= item.selling_unit_code %>" data-purchase-type="<%= item.purchase_unit_type %>" data-selling-type="<%= item.selling_unit_type %>"
+          data-ordered="<%= item.ordered_quantity_base %>" data-previous="<%= item.received_purchase_quantity_base %>" data-expected="<%= item.expected_inventory_qty_base ?? '' %>"
+          data-direct-weight="<%= item.direct_weight %>" data-same-count="<%= item.same_count %>">
+        <tr>
+          <td><input type="checkbox" class="form-check-input js_receive_selected" aria-label="Receive <%= item.product_name %> in <%= item.purchase_unit_code %>" <% if (!selectable) { %>disabled<% } %>></td>
+          <td><%= item.product_name %><% if (!item.can_receive) { %><div class="small text-danger">Historical selling unit needs review</div><% } %></td>
+          <td><%= item.purchase_unit_code %></td><td class="text-nowrap"><%= item.ordered_quantity %></td>
+          <td class="text-nowrap"><%= format_inventory_qty(item.received_purchase_quantity_base, item.purchase_factor, item.purchase_unit_code) %></td>
+          <td class="text-nowrap"><%= format_inventory_qty(remaining, item.purchase_factor, item.purchase_unit_code) %></td>
+          <% for (const [field, label, code] of [
+            ['received_purchase_quantity', 'Receiving quantity', item.purchase_unit_code], ['actual_quantity', 'Actual quantity', item.selling_unit_code],
+            ['accepted_quantity', 'Accepted quantity', item.selling_unit_code], ['hold_quantity', 'Hold quantity', item.selling_unit_code],
+            ['rejected_quantity', 'Rejected quantity', item.selling_unit_code],
+          ]) { %>
+            <% if (field === 'actual_quantity') { %><td><%= item.selling_unit_code ?? '—' %></td><% } %>
+            <td><% if (selectable) { %><div class="input-group input-group-sm">
+              <input class="form-control" type="text" inputmode="decimal" maxlength="26" data-receipt-field="<%= field %>"
+                aria-label="<%= label %> for <%= item.product_name %>" <% if (field === 'received_purchase_quantity' || field === 'actual_quantity') { %>required<% } else { %>placeholder="0"<% } %> disabled>
+              <span class="input-group-text"><%= code %></span></div><% } else { %>—<% } %></td>
+          <% } %>
+          <td class="js_receipt_variance text-nowrap" aria-live="polite">—</td>
+        </tr>
+        <% if (selectable) { %><tr class="js_receive_options d-none"><td colspan="13">
+          <details>
+            <summary class="small">Quality and Storage · <%= item.product_name %></summary>
+            <div class="row g-2 mt-1">
+              <% for (const [field, label] of [['accepted_storage_zone_id', 'Accepted storage zone'], ['hold_storage_zone_id', 'Hold storage zone']]) { %>
+                <label class="col-sm-6 col-lg-3"><span class="form-label small mb-1"><%= label %></span>
+                  <select class="form-select form-select-sm" data-receipt-field="<%= field %>" disabled>
+                    <option value="">Choose a zone</option>
+                    <% for (const zone of zones) { %><option value="<%= zone._id %>"><%= zone.name %> · <%= zone.type_name %></option><% } %>
+                  </select></label>
+              <% } %>
+              <% for (const [field, label] of [['harvest_date', 'Harvest date'], ['expiry_date', 'Expiry date']]) { %>
+                <label class="col-sm-6 col-lg-3"><span class="form-label small mb-1"><%= label %></span>
+                  <input class="form-control form-control-sm" type="date" data-receipt-field="<%= field %>" disabled></label>
+              <% } %>
+              <label class="col-12"><span class="form-label small mb-1">Quality notes</span>
+                <input class="form-control form-control-sm" data-receipt-field="quality_notes" maxlength="500" disabled></label>
+            </div>
+          </details>
+        </td></tr><% } %>
+        </tbody>
+      <% } %>
+    </table></div>
+  </section>
+  <div class="origin-form-footer">
+    <% if (can('/purchase_order_details')) { %><button class="btn btn-outline-secondary" type="submit" form="receiving_back">Cancel</button>
+    <% } else { %><a class="btn btn-outline-secondary js_receiving_back" href="<%= back_url %>">Cancel</a><% } %>
+    <button class="btn btn-origin" type="submit" id="review_stock_receiving" disabled>Confirm Receiving</button>
+  </div>
+</form>
+<% if (can('/purchase_order_details')) { %>
+  <form id="receiving_back" method="post" action="/purchase_order_details" hidden>
+    <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>">
+  </form>
+<% } %>
+<% if (can('/stock_receipt_details')) { %>
+  <form id="receipt_navigation" method="post" action="/stock_receipt_details" hidden>
+    <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id">
+  </form>
+<% } %>
+<div class="modal fade" id="confirm_receiving_modal" tabindex="-1" aria-labelledby="confirm_receiving_title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-header"><h2 class="modal-title fs-5" id="confirm_receiving_title">Confirm Receiving</h2>
+      <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button></div>
+    <div class="modal-body">Confirm the quantities and storage zones for this delivery. This saves the receipt and records physical stock.</div>
+    <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Review</button>
+      <button type="button" class="btn btn-origin" id="confirm_stock_receiving">Confirm Receiving</button></div>
+  </div></div>
+</div>
+<%- include('../partials/layout_end') %>

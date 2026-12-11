@@ -1,0 +1,36 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary"
+  href="<%= can('/inventory_batch_list') ? '/inventory_batch_list' : '/dashboard' %>">Back to list</a></div>
+<section class="origin-panel mb-3">
+  <h2 class="h5"><%= batch.unique_id %></h2>
+  <dl class="row mb-0">
+    <% if (receipt) { %>
+      <dt class="col-md-3">Stock Receipt</dt><dd class="col-md-9">
+        <% if (can('/stock_receipt_details')) { %><form method="post" action="/stock_receipt_details">
+          <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= receipt._id %>">
+          <button type="submit" class="btn btn-link p-0"><%= receipt.unique_id %></button>
+        </form><% } else { %><%= receipt.unique_id %><% } %>
+      </dd>
+    <% } %>
+    <% for (const [label, value] of [
+      ['Purchase', receipt?.purchase_id], ['Supplier', receipt?.supplier_name], ['Product', batch.product_name + ' · ' + batch.sku],
+      ['City', batch.city?.name_en], ['Warehouse', batch.warehouse?.name], ['Storage zone', batch.zone?.name],
+      ['Quality', batch_quality_statuses[batch.quality_status]], ['Status', batch_statuses[batch.status]], ['Received', format_date(batch.received_at)],
+      ['Harvest', batch.harvest_date?.toISOString().slice(0, 10)], ['Expiry', batch.expiry_date?.toISOString().slice(0, 10) ?? 'No expiry date'],
+      ['Acquisition cost', format_money(batch.total_cost_cents)], ['Remaining value', format_money(batch.remaining_cost_cents)],
+      ['Acquisition cost per ' + batch.selling_unit_code, '$' + (batch.total_cost_cents / batch.initial_quantity_base * batch.selling_conversion_factor / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 9 })],
+    ]) { if (value) { %><dt class="col-md-3"><%= label %></dt><dd class="col-md-9"><%= value %></dd><% } } %>
+    <% for (const [label, value] of [['Received quantity', batch.initial_quantity_base], ['On hand', batch.quantity_on_hand_base], ['Reserved', batch.reserved_quantity_base], ['Available', batch.available]]) { %>
+      <dt class="col-md-3"><%= label %></dt><dd class="col-md-9"><%= format_inventory_qty(value, batch.selling_conversion_factor, batch.selling_unit_code) %></dd>
+    <% } %>
+  </dl>
+</section>
+<section class="origin-panel">
+  <h2 class="h5">Stock Movements</h2>
+  <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Movement ID</th><th>Type</th><th>Quantity</th><th>Recorded</th></tr></thead>
+    <tbody><% for (const movement of movements) { %><tr><td><%= movement.unique_id %></td><td>Receive</td>
+      <td><%= format_inventory_qty(movement.quantity_base, batch.selling_conversion_factor, batch.selling_unit_code) %></td><td><%= format_date(movement.created_at) %></td></tr><% } %></tbody>
+  </table></div>
+</section>
+<%- include('../partials/layout_end') %>

@@ -1,0 +1,4 @@
+<% for (const [name, label] of [['from_date', 'Received from'], ['to_date', 'Received to']]) { %>
+  <div class="col-6 col-md-3"><label class="form-label small mb-1" for="<%= name %>"><%= label %></label>
+    <input type="date" class="form-control form-control-sm" id="<%= name %>" name="<%= name %>" value="<%= filters[name] %>"></div>
+<% } %>

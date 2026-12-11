@@ -19,13 +19,38 @@
 </section>
 <section class="origin-panel mb-3">
   <h2 class="h5">Purchase Items</h2>
-  <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Product</th><th>SKU</th><th>Selling Unit</th><th>Purchase Unit</th><th>Quantity</th><th>Unit Cost</th><th>Line Total</th></tr></thead><tbody>
+  <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Product</th><th>SKU</th><th>Selling Unit</th><th>Purchase Unit</th><th>Ordered Qty</th>
+    <% if (order.status !== 0) { %><th>Received Purchase Qty</th><th>Outstanding Purchase Qty</th><th>Expected Inventory</th>
+      <th>Actual Inventory</th><th>Accepted</th><th>Held</th><th>Rejected</th><% } %>
+    <th>Unit Cost</th><th>Line Total</th></tr></thead><tbody>
     <% for (const item of order.items) { %>
       <tr><td><%= item.product_name %></td><td><%= item.sku %></td><td><%= item.selling_unit_code || '—' %></td><td><%= item.purchase_unit_code %></td>
-        <td><%= item.ordered_quantity %></td><td><%= format_money(item.unit_cost_cents) %></td><td><%= format_money(item.line_total_cents) %></td></tr>
+        <td><%= item.ordered_quantity %></td>
+        <% if (order.status !== 0) {
+          const factor = item.ordered_quantity_base / Number(item.ordered_quantity);
+          const received = item.received_purchase_quantity_base ?? 0;
+        %>
+          <td class="text-nowrap"><%= format_inventory_qty(received, factor, item.purchase_unit_code) %></td>
+          <td class="text-nowrap"><%= format_inventory_qty(item.ordered_quantity_base - received, factor, item.purchase_unit_code) %></td>
+          <% for (const field of ['expected_inventory_qty_base', 'actual_received_quantity_base', 'accepted_quantity_base', 'hold_quantity_base', 'rejected_quantity_base']) { %>
+            <td class="text-nowrap"><%= format_inventory_qty(item[field], item.selling_conversion_factor, item.selling_unit_code) %></td>
+          <% } %>
+        <% } %>
+        <td><%= format_money(item.unit_cost_cents) %></td><td><%= format_money(item.line_total_cents) %></td></tr>
     <% } %>
   </tbody></table></div>
 </section>
+<% if (receipts.length) { %>
+  <section class="origin-panel mb-3">
+    <h2 class="h5">Related Stock Receipts</h2>
+    <ul class="mb-0"><% for (const receipt of receipts) { %><li>
+      <% if (can('/stock_receipt_details')) { %><form method="post" action="/stock_receipt_details" class="d-inline">
+        <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= receipt._id %>">
+        <button type="submit" class="btn btn-link p-0"><%= receipt.unique_id %></button>
+      </form><% } else { %><%= receipt.unique_id %><% } %> · <%= format_date(receipt.received_at) %>
+    </li><% } %></ul>
+  </section>
+<% } %>
 <div class="row g-3 mb-3">
   <div class="col-lg-8"><section class="origin-panel h-100">
     <h2 class="h5">Saved Charges</h2>
@@ -56,6 +81,12 @@
   </ul></section>
 <% } %>
 <div class="origin-form-footer">
+  <% if (can_receive && can('/receive_stock')) { %>
+    <form method="post" action="/receive_stock">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>">
+      <button type="submit" class="btn btn-origin">Receive Stock</button>
+    </form>
+  <% } %>
   <% if (order.status === 0 && can('/edit_purchase_order')) { %>
     <form method="post" action="/edit_purchase_order">
       <input type="hidden" name="_csrf" value="<%= csrf_token %>">

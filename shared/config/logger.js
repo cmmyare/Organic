@@ -17,6 +17,7 @@ const redact_paths = [
   '*.refresh_token',
   'req.headers.authorization',
   'req.headers.cookie',
+  'req.headers["x-csrf-token"]',
   'res.headers["set-cookie"]',
 ];
 

@@ -1,0 +1,50 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<% const supplier_follow_up = receipt.items.some((item) => item.rejected_quantity_base || item.quantity_variance_base < 0 || item.actual_received_quantity_base === 0); %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary"
+  href="<%= can('/stock_receipt_list') ? '/stock_receipt_list' : '/dashboard' %>">Back to list</a></div>
+<section class="origin-panel mb-3">
+  <h2 class="h5"><%= receipt.unique_id %></h2>
+  <dl class="row mb-0">
+    <dt class="col-md-3">Purchase</dt><dd class="col-md-9">
+      <% if (can('/purchase_order_details')) { %><form method="post" action="/purchase_order_details">
+        <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= receipt.purchase_order_id %>">
+        <button class="btn btn-link p-0" type="submit"><%= receipt.purchase_id %></button>
+      </form><% } else { %><%= receipt.purchase_id %><% } %>
+    </dd>
+    <% for (const [label, value] of [
+      ['Supplier', receipt.supplier_name], ['City', receipt.city_name], ['Warehouse', receipt.warehouse_name], ['Received', format_date(receipt.received_at)],
+      ['Received By', receipt.received_by_name], ['Status', receipt_statuses[receipt.status]], ['Notes', receipt.notes],
+    ]) { if (value) { %><dt class="col-md-3"><%= label %></dt><dd class="col-md-9 text-break"><%= value %></dd><% } } %>
+  </dl>
+  <% if (supplier_follow_up) { %><p class="small text-secondary mb-0">This receipt records a shortage or rejection for supplier follow-up.</p><% } %>
+</section>
+<section class="origin-panel">
+  <h2 class="h5">Received Items</h2>
+  <div class="table-responsive"><table class="table table-sm origin-table align-middle">
+    <thead><tr><th>Product</th><th>Purchase Qty</th><th>Expected</th><th>Actual</th><th>Accepted</th><th>Held</th>
+      <th>Rejected</th><th>Variance</th><th>Batches</th><th>Allocated Cost</th></tr></thead>
+    <tbody>
+      <% for (const item of receipt.items) { %><tr>
+        <td><%= item.product_name %></td><td class="text-nowrap"><%= format_inventory_qty(item.received_purchase_quantity_base, item.purchase_conversion_factor, item.purchase_unit_code) %></td>
+        <% for (const field of ['expected_quantity_base', 'actual_received_quantity_base', 'accepted_quantity_base', 'hold_quantity_base', 'rejected_quantity_base', 'quantity_variance_base']) { %>
+          <td class="text-nowrap"><%= format_inventory_qty(item[field], item.selling_conversion_factor, item.selling_unit_code) %></td>
+        <% } %>
+        <td><%= batches.filter((row) => row.stock_receipt_item_id.equals(item._id)).map((row) => row.unique_id).join(', ') || '—' %></td>
+        <td><%= format_money(item.allocated_cost_cents) %></td>
+      </tr><tr><td colspan="10">
+        <details><summary class="small">Quality, storage and cost breakdown</summary>
+          <dl class="row mb-1 mt-2 small">
+            <% for (const [label, value] of [
+              ['Accepted zone', item.accepted_storage_zone_name], ['Hold zone', item.hold_storage_zone_name],
+              ['Harvest', item.harvest_date?.toISOString().slice(0, 10)], ['Expiry', item.expiry_date?.toISOString().slice(0, 10) ?? 'No expiry date'],
+              ['Accepted cost', format_money(item.accepted_cost_cents)], ['Hold cost', format_money(item.hold_cost_cents)],
+              ['Rejected or unresolved cost', format_money(item.rejected_cost_cents)], ['Quality notes', item.quality_notes],
+            ]) { if (value) { %><div class="col-md-3"><dt><%= label %></dt><dd class="text-break"><%= value %></dd></div><% } } %>
+          </dl>
+        </details>
+      </td></tr><% } %>
+    </tbody>
+  </table></div>
+</section>
+<%- include('../partials/layout_end') %>

@@ -187,21 +187,15 @@ Manual charges take a purchase-specific amount, which is explicitly entered when
 
 Suppliers have contact details, a physical location and one or more operating cities. A purchase requires an eligible active supplier and an active warehouse in the selected city. A purchase stores its line and charge snapshots, subtotal, additions, deductions and total. City settings apply to future purchases. Drafts require review after settings changes. Confirmed orders retain their original amounts. Purchase costs remain independent of retail and wholesale prices.
 
-Purchase statuses store `0` Draft, `1` Ordered, `2` Partially Received, `3` Received and `4` Cancelled. Day 07 supports editing and confirming drafts, and cancelling drafts or unreceived ordered purchases with a reason. Confirmation records an agreement and creates no stock. Day 08 receipt posting must update the purchase status and increment its receipt count in the same transaction as the receipt. Receipt: batch number, actual count/weight, rejected qty +
-reason, actual cost, transport allocation, received_at, quality grade, review/use-by date, storage zone.
-accepted = received − rejected; never negative; zero accepted is not a stock addition. Partial receipts can't exceed
-PO without supervisor override. Receipts immutable; corrections via new transactions.
-Batches: product, supplier, warehouse, receipt line, received/accepted/on_hand/reserved, cost basis, dates, status
-AVAILABLE/HOLD/EXPIRED/DEPLETED, zone. FEFO by earliest validated expiry; unknown dates need review. Available =
-usable on hand − reserved. Reserve at confirmation, release on cancel, deduct on dispatch; never twice. Returns go to
-quarantine. Adjustments need reason + permission. Never waste reserved stock without resolving orders.
-Ledger types RESERVE, RELEASE, RECEIVE, DISPATCH, WASTE, ADJUST, RETURN_HOLD — unique source reference, delta,
-before/after, actor, timestamps.
-Pages: Suppliers, Purchase Orders, Receive Stock, Receipts, Inventory Overview, Batches, Stock Adjustments, Wastage,
-Warehouse/Zones, Demand Plan. Permissions `can_create_purchase`, `can_receive_stock`, `can_adjust_inventory`,
-`can_record_wastage`, `can_view_inventory_cost`.
-**Acceptance:** 250 pcs − 10 rejected = 240; concurrent reservations cannot oversell; cancel releases once;
-expired/held batches not allocated.
+Purchase statuses store `0` Draft, `1` Ordered, `2` Partially Received, `3` Received and `4` Cancelled. Confirmation creates no stock. Authorized receiving records actual inventory and checks cumulative purchase quantities against each line's ordered units. Actual quantity equals accepted, held and rejected quantities combined. Variances and quality discrepancies require notes. Once all purchase units are received and receipt discrepancies are documented, the purchase becomes Received. Supplier credit or replacement remains a separate commercial matter. A confirmed receipt prevents purchase cancellation.
+
+Each receipt has an `SR-N` ID and immutable line snapshots. Accepted and held quantities create separate `BCH-N` batches with one RECEIVE movement per batch. Rejected quantities and their costs remain on the receipt. Receipts, batches, movements, purchase updates and activity logs commit atomically on MongoDB. A purchase revision and unique per-purchase idempotency key protect against oversubmission and duplicate stock.
+
+New assignments use active zones and enabled storage types in the purchase warehouse's city. A disabled storage type preserves prior stock. Availability counts accepted, active, unexpired stock in operational locations, less reserved quantities. Batches with no expiry date can be available and are flagged separately. Held stock uses its own quality status. Stock Overview groups actual batches by product, city and warehouse, and checks low-stock thresholds against available quantities.
+
+Acquisition costs use the confirmed purchase total. Net charges are spread by line subtotal, with an equal line allocation if the subtotal is zero. Each partial receipt takes the difference between cumulative rounded shares so the last receipt reconciles every cent. The receipt splits that cost by actual accepted, held and rejected base quantities. When a package contains no usable or rejected units to count, its cost is recorded as unresolved on the receipt. Current procurement settings and selling prices do not enter this calculation.
+
+Day 08 pages include Receive Stock, Stock Receipts, Inventory Batches and Stock Overview. The MongoDB Receive Stock grant covers confirmation independently of purchase and inventory viewing grants. Later modules add hold release, adjustments, transfers, wastage, reservations, dispatch and FEFO selection.
 
 ## 07. Customers, delivery zones and contracts
 
@@ -304,9 +298,10 @@ immutable stock/payment history; index FKs per real queries; event collections i
 | products | `sku` unique |
 | product_prices | overlap guard per scope |
 | warehouses / storage_zones | `code` unique |
-| purchase_orders, stock_receipts, contracts, order_schedules, orders, invoices | `number` unique |
-| inventory_batches | batch number unique; FEFO index |
-| inventory_transactions | unique movement source key |
+| purchase_orders, stock_receipts | `unique_id` unique; receipts also unique by purchase and idempotency key |
+| inventory_batches | `unique_id` unique; unique receipt item and quality; location, product and expiry lookup |
+| stock_movements | `unique_id` unique; unique batch, movement type and reference |
+| contracts, order_schedules, orders, invoices | `number` unique |
 | customers | `phone_normalized` unique |
 | customer_addresses | ownership index |
 | delivery_zones | `code` unique |

@@ -23,12 +23,14 @@ const menu_groups = [
     children: [
       { title: 'Suppliers', url: '/supplier_list', sort_order: 1 },
       { title: 'Purchase Orders', url: '/purchase_order_list', sort_order: 2 },
+      { title: 'Stock Receipts', url: '/stock_receipt_list', sort_order: 3 },
       ...[
         ['Add Supplier', '/add_supplier'], ['Edit Supplier', '/edit_supplier'],
         ['Supplier Details', '/supplier_details'], ['Supplier Purchase History', '/supplier_purchase_history'],
         ['Add Purchase Order', '/add_purchase_order'], ['Edit Purchase Order', '/edit_purchase_order'],
         ['Purchase Order Details', '/purchase_order_details'], ['Confirm Purchase', '/confirm_purchase_order'],
         ['Cancel Purchase', '/cancel_purchase_order'], ['Override Purchase Charges', '/override_purchase_charges'],
+        ['Receive Stock', '/receive_stock'], ['Stock Receipt Details', '/stock_receipt_details'],
       ].map(([title, url], index) => ({ title, url, is_hidden: true, sort_order: index + 11 })),
     ],
   },
@@ -73,10 +75,13 @@ const menu_groups = [
     children: [
       { title: 'Warehouses', url: '/warehouse_list', sort_order: 1 },
       { title: 'Storage Zones', url: '/storage_zone_list', sort_order: 2 },
+      { title: 'Stock Overview', url: '/stock_overview', sort_order: 3 },
+      { title: 'Inventory Batches', url: '/inventory_batch_list', sort_order: 4 },
       { title: 'Add Warehouse', url: '/add_warehouse', is_hidden: true, sort_order: 11 },
       { title: 'Edit Warehouse', url: '/edit_warehouse', is_hidden: true, sort_order: 12 },
       { title: 'Add Storage Zone', url: '/add_storage_zone', is_hidden: true, sort_order: 13 },
       { title: 'Edit Storage Zone', url: '/edit_storage_zone', is_hidden: true, sort_order: 14 },
+      { title: 'Inventory Batch Details', url: '/inventory_batch_details', is_hidden: true, sort_order: 15 },
     ],
   },
 ];

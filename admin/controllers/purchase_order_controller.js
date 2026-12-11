@@ -5,6 +5,7 @@ import { Warehouse } from '../../shared/models/warehouse.js';
 import { Product } from '../../shared/models/product.js';
 import { Unit } from '../../shared/models/unit.js';
 import { PurchaseOrder } from '../../shared/models/purchase_order.js';
+import { StockReceipt } from '../../shared/models/stock_receipt.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 import { purchase_statuses, charge_methods, charge_operations, valid_code } from '../../shared/constants/procurement.js';
 import { calculate_line_total_cents } from '../../shared/services/pricing.js';
@@ -47,13 +48,19 @@ export async function list_purchase_order(req, res) {
     filters.to_date = to.toISOString().slice(0, 10);
   }
   const [orders, total, cities, suppliers, warehouses] = await Promise.all([
-    PurchaseOrder.find(filter).select('unique_id city_name supplier_snapshot.name warehouse_name items.product_id purchase_date expected_delivery_date total_amount_cents status receipt_count created_by revision')
+    PurchaseOrder.find(filter).select('unique_id city_id city_name supplier_snapshot.name warehouse_id warehouse_name items.product_id purchase_date expected_delivery_date total_amount_cents status receipt_count created_by revision')
       .populate('created_by', 'name').sort({ purchase_date: -1, _id: -1 }).skip((page - 1) * 20).limit(20).lean(),
     PurchaseOrder.countDocuments(filter),
-    City.find().select('name_en').sort({ name_en: 1 }).lean(),
+    City.find().select('name_en is_active').sort({ name_en: 1 }).lean(),
     history ? [] : Supplier.find().select('name').sort({ name: 1 }).lean(),
-    Warehouse.find(filter.city_id ? { city_id: filter.city_id } : {}).select('name').sort({ name: 1 }).lean(),
+    Warehouse.find(filter.city_id ? { city_id: filter.city_id } : {}).select('name city_id is_active').sort({ name: 1 }).lean(),
   ]);
+  const active_cities = new Set(cities.filter((city) => city.is_active).map((city) => String(city._id)));
+  const warehouse_cities = new Map(warehouses.filter((warehouse) => warehouse.is_active).map((warehouse) => [String(warehouse._id), String(warehouse.city_id)]));
+  for (const order of orders) {
+    order.can_receive = [1, 2].includes(order.status) && active_cities.has(String(order.city_id)) &&
+      warehouse_cities.get(String(order.warehouse_id)) === String(order.city_id);
+  }
   return res.render('purchase_order/purchase_order_list', {
     title: history ? `Purchase History — ${selected_supplier.name}` : 'Purchase Orders',
     active_url: history ? '/supplier_list' : '/purchase_order_list', base_url: req.path, history, orders, cities, suppliers, warehouses, filters,
@@ -92,14 +99,17 @@ export async function purchase_order_details(req, res) {
   if (!order) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Purchase order not found.' });
   const confirming = req.path === '/confirm_purchase_order';
   if (confirming && order.status !== 0) return res.status(409).render('pages/error', { title: 'Purchase order', status: 409, message: 'Only a draft can be confirmed.' });
-  const [activity, city] = await Promise.all([
+  const receiving = [1, 2].includes(order.status);
+  const [activity, city, warehouse, receipts] = await Promise.all([
     ActivityLog.find({ target_type: 'purchase_order', target_id: order._id }).select('action admin_name created_at').sort({ created_at: -1 }).limit(50).lean(),
-    confirming ? City.findById(order.city_id).select('is_active procurement_revision').lean() : null,
+    confirming || receiving ? City.findById(order.city_id).select('is_active procurement_revision').lean() : null,
+    receiving ? Warehouse.exists({ _id: order.warehouse_id, city_id: order.city_id, is_active: true }) : null,
+    order.receipt_count > 0 ? StockReceipt.find({ purchase_order_id: order._id }).select('unique_id received_at').sort({ received_at: -1 }).lean() : [],
   ]);
   return res.render('purchase_order/purchase_order_details', {
     title: confirming ? 'Confirm Purchase' : 'Purchase Order Details', active_url: '/purchase_order_list', order, activity, confirming,
     review_required: confirming && (!city?.is_active || city.procurement_revision !== order.procurement_revision),
-    purchase_statuses, charge_methods, charge_operations,
+    purchase_statuses, charge_methods, charge_operations, can_receive: Boolean(warehouse && city?.is_active), receipts,
   });
 }
 
@@ -281,7 +291,8 @@ export async function save_purchase_order(req, res) {
         }
         items.push({
           product_id: product._id, product_name: product.name_en, sku: product.sku,
-          selling_unit_id: selling_unit._id, selling_unit_code: selling_unit.code, selling_conversion_factor: selling_unit.conversion_factor,
+          selling_unit_id: selling_unit._id, selling_unit_code: selling_unit.code, selling_unit_type: selling_unit.unit_type,
+          selling_conversion_factor: selling_unit.conversion_factor,
           purchase_unit_id: unit._id, purchase_unit_code: unit.code, purchase_unit_type: unit.unit_type,
           purchase_conversion_factor: unit.conversion_factor, ordered_quantity, ordered_quantity_base,
           expected_qty_per_purchase_unit_base, expected_inventory_qty_base, unit_cost_cents, line_total_cents,

@@ -1,0 +1,29 @@
+<%- include('../partials/layout_start') %>
+<h1 class="h4 mb-3"><%= title %></h1>
+<form method="get" action="<%= base_url %>" class="origin-panel origin-filters">
+  <div class="row g-2">
+    <%- include('../partials/list_search') %>
+    <%- include('../partials/receiving_dates') %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en]), selected: filters.city_id }) %>
+    <%- include('../partials/list_select', { name: 'supplier_id', label: 'Supplier', empty: 'All', options: suppliers.map((row) => [row._id, row.name]), selected: filters.supplier_id }) %>
+    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name]), selected: filters.warehouse_id }) %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: receipt_statuses.entries(), selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination') %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover origin-table align-middle">
+  <thead><tr><th>Receipt ID</th><th>Purchase ID</th><th>Supplier</th><th>City</th><th>Warehouse</th><th>Items Count</th>
+    <th>Received Date</th><th>Received By</th><th>Status</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!receipts.length) { %><tr><td colspan="10" class="text-center text-secondary py-4">No stock receipts found.</td></tr><% } %>
+    <% for (const receipt of receipts) { %><tr>
+      <td class="text-nowrap"><%= receipt.unique_id %></td><td><%= receipt.purchase_id %></td><td><%= receipt.supplier_name %></td><td><%= receipt.city_name %></td>
+      <td><%= receipt.warehouse_name %></td><td><%= receipt.items.length %></td><td class="text-nowrap"><%= format_date(receipt.received_at) %></td><td><%= receipt.received_by_name %></td>
+      <td><%= receipt_statuses[receipt.status] %></td><td>
+        <% if (admin.type === 0 || allowed_urls.has('/stock_receipt_details')) { %>
+          <%- include('../partials/stock_record_action', { path: '/stock_receipt_details', record_id: receipt._id, label: 'View Details' }) %>
+        <% } else { %>—<% } %></td>
+    </tr><% } %>
+  </tbody>
+</table></div></div>
+<%- include('../partials/layout_end') %>
