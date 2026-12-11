@@ -26,8 +26,7 @@ required. Develop progressively according to the approved daily work plan.**
 
 - Straightforward controllers, readable top to bottom: read params → validate (early returns) → (auth is middleware)
   → query → business rules → write → respond. Write the endpoint's logic inside the controller function.
-- Minimum helpers: no helper called once, no named or nested functions inside controller functions, no wrappers or
-  intermediate functions. Normal callbacks (`map`, Mongoose, Express, `withTransaction`) are fine.
+- Write new endpoint logic directly in controllers with `async`/`await`, explicit `if` statements and loops. Use named functions for routes and callbacks only where the framework requires an entry point. Avoid extra helpers, nested functions, ternaries and `||` fallbacks in new code.
 - No premature abstractions: no repositories, generic services, adapters or enterprise patterns. Keep the
   `admin/ app/ shared/ docs/ tests/` layout and separate admin/API processes; add a file only for a real feature.
 - Shared code only when genuinely reusable or critical across admin/API/worker: authoritative pricing
@@ -76,6 +75,8 @@ required. Develop progressively according to the approved daily work plan.**
   `gram`; `conversion_factor` = base units per selling unit. `app.locals.format_qty` (display-only) shows the selling
   unit: 500 g of a KG product = "0.5 KG". A product's selling unit cannot change once it has prices.
 - Cities define operational settings and warehouse eligibility. Categories, units and products remain global. Suppliers list operating cities separately from their physical location.
+- Each city starts with an empty embedded `storage_types` array. Admins add names and set active status on the city form. Storage zones reference the type’s ObjectId. Disabling a type blocks new assignments, and types used by existing zones can only be disabled. Warehouse and storage zone codes use independent atomic MongoDB counters and the formats `WRH-N` and `STR-N`.
+- Nodemon runs only in development. Admin watches `admin/` and `shared/`, including EJS and CSS. The API watches `app/` and `shared/`. Normal development shutdown uses `SIGTERM`.
 - Prices (`product_prices`): one row per product × city × `price_type` (RETAIL, WHOLESALE; CONTRACT later) × validity
   period; `amount_cents` integer USD per selling unit; `effective_from` inclusive, `effective_to` exclusive or null.
   Rows are never deleted or re-priced; a change closes the covering row and inserts a new one, in a transaction that
@@ -135,6 +136,7 @@ required. Develop progressively according to the approved daily work plan.**
 - `npm run seed:admin -- --email <email> --name "<name>"` (password from `ADMIN_SEED_PASSWORD`)
 - `npm run seed:menus` (idempotent: inserts missing initial menus only)
 - `npm run seed:master_data` (idempotent: Mogadishu, Fruits, Vegetables, PCS, KG and business indexes)
+- `npm run storage:migrate` previews conversion of saved city storage types and legacy zone references to ObjectIds. `--codes` previews the separate legacy renumbering.
 - `npm run city:backfill` reports legacy warehouse and price records and old global price indexes. See the README for rollout flags.
 - `npm test` · `npm run lint` (DB tests use `TEST_MONGO_URI` or the `organic_test` database, never `organic`; test
   files run one at a time because they share that database)

@@ -7,11 +7,11 @@
     <form class="origin-panel js_ajax_form" data-url="<%= target ? '/update_storage_zone_details' : '/save_storage_zone_details' %>" data-redirect="/storage_zone_list" novalidate>
       <div class="form_alert alert alert-danger d-none" role="alert"></div>
       <% if (target) { %><input type="hidden" name="id" value="<%= target._id %>"><% } %>
-      <% if (!warehouses.length) { %><div class="alert alert-warning small">No active warehouse. <a href="/add_warehouse">Add a warehouse</a> first.</div><% } %>
+      <% if (!warehouses.length) { %><div class="alert alert-warning small">No active warehouse is linked to an active city. <a href="/add_warehouse">Add a warehouse</a> first.</div><% } %>
       <div class="row g-3">
         <div class="col-md-6">
-          <label class="form-label" for="warehouse_id">Warehouse</label>
-          <select class="form-select" id="warehouse_id" name="warehouse_id">
+          <label class="form-label" for="zone_warehouse_id">Warehouse</label>
+          <select class="form-select" id="zone_warehouse_id" name="warehouse_id">
             <option value="">Choose…</option>
             <% warehouses.forEach((warehouse) => { %>
               <option value="<%= warehouse._id %>" <%= target && String(target.warehouse_id) === String(warehouse._id) ? 'selected' : '' %>><%= warehouse.name %> (<%= warehouse.code %>)<%= warehouse.is_active === false ? ' · inactive' : '' %></option>
@@ -20,14 +20,15 @@
           <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-6">
-          <label class="form-label" for="storage_type">Storage type</label>
-          <select class="form-select" id="storage_type" name="storage_type">
-            <option value="">Choose…</option>
-            <% storage_types.forEach((type) => { %>
-              <option value="<%= type %>" <%= target && target.storage_type === type ? 'selected' : '' %>><%= type %></option>
-            <% }) %>
+          <label class="form-label" for="storage_type_id">Storage type</label>
+          <select class="form-select" id="storage_type_id" name="storage_type_id" <% if (!storage_types.length) { %>disabled<% } %>>
+            <option value="">Choose a storage type</option>
+            <% for (const type of storage_types) { %>
+              <option value="<%= type._id %>" <% if (String(type._id) === String(target.storage_type_id ?? target.storage_type)) { %>selected<% } %>><%= type.name %><% if (type.legacy) { %> (Legacy)<% } else if (!type.is_active) { %> (Disabled)<% } %></option>
+            <% } %>
           </select>
           <div class="invalid-feedback"></div>
+          <div class="form-text" id="zone_storage_message" aria-live="polite"><% if (!target) { %>Select a warehouse to load available storage types.<% } %></div>
         </div>
         <div class="col-md-8">
           <label class="form-label" for="name">Name</label>
@@ -36,8 +37,7 @@
         </div>
         <div class="col-md-4">
           <label class="form-label" for="code">Code</label>
-          <input class="form-control text-uppercase" id="code" name="code" maxlength="20" value="<%= target ? target.code : '' %>" placeholder="COLD-1" required>
-          <div class="invalid-feedback"></div>
+          <input class="form-control" id="code" value="<%= target?.code %>" placeholder="Automatically generated" readonly>
         </div>
         <div class="col-12">
           <label class="form-label" for="description">Description</label>
@@ -55,7 +55,7 @@
       </div>
       <div class="origin-form-footer">
         <a class="btn btn-sm btn-outline-secondary" href="/storage_zone_list">Cancel</a>
-        <button type="submit" class="btn btn-sm btn-origin">Save</button>
+        <button type="submit" class="btn btn-sm btn-origin" <% if (!target) { %>disabled<% } %>>Save</button>
       </div>
     </form>
 <%- include('../partials/layout_end') %>

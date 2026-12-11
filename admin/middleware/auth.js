@@ -24,6 +24,7 @@ export const action_routes = {
   '/update_warehouse_details': '/edit_warehouse',
   '/update_warehouse_status': '/edit_warehouse',
   '/save_storage_zone_details': '/add_storage_zone',
+  '/get_storage_types': ['/add_storage_zone', '/edit_storage_zone'],
   '/update_storage_zone_details': '/edit_storage_zone',
   '/update_storage_zone_status': '/edit_storage_zone',
   '/save_product_details': '/add_product',

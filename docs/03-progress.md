@@ -15,6 +15,22 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-11 · Simplified city storage types
+
+The city form saves storage type names and active switches with the city. Newly created cities start with an empty list. Storage zones reference a type by ObjectId, which stays the same after renaming or disabling the type. Removing a type used by a zone is blocked.
+
+The dry run found zero records to convert in the configured development database. On an isolated replica set the migration converted a matching legacy reference, preserved the disabled state and warehouse relationship, and left an unmatched reference for review. All 97 tests and lint passed. Chrome verified three rows saved in one request, preserved active switches after reopening, and loaded only active ObjectIds after selecting a warehouse.
+
+## 2026-12-11 · City storage settings and automatic codes
+
+City storage settings and warehouse-specific zone choices are implemented. Existing zones can retain a disabled type, and administrators can filter historical zones by that type. Warehouse and zone codes use independent atomic counters and remain stable on edit.
+
+Changes are in the City, Warehouse and Storage Zone controllers, forms and models, the protected storage-types AJAX route, the storage migration and the Nodemon development scripts.
+
+The read-only development database report found no city, warehouse or zone records to migrate. Application relationships use MongoDB IDs. An isolated migration test covered an existing counter, duplicate legacy zone codes, preserved ObjectIds and settings, and a second run with zero changes. Applying changes to the configured database requires approval.
+
+Baseline `npm test` passed 94/94. The feature suite passed 96/96, and `npm run lint` passed. Nodemon was verified on both processes with separate admin and API file changes and a shared-file change. Both servers completed graceful shutdown and restarted without port conflicts. Chrome verified adding a custom type, hiding a disabled type, clearing the selected type on warehouse changes, handling a city with no enabled types, and creating `STR-1`.
+
 ## 2026-12-11 · Bilingual name fields
 
 Cities and categories now use case-insensitive unique indexes on `name_en` and `name_so`. The migration dry run found two category records with legacy fields and no affected city records in the configured database. Menu registration uses `npm run seed:menus`. The migration and menu seed were both verified for repeat runs on an isolated replica set. All 94 tests passed, and lint passed.

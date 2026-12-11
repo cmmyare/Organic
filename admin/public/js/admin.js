@@ -71,6 +71,15 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
       });
       return charge;
     }).get();
+    data.storage_types = [];
+    for (const row of $form.find('.js_city_storage_type')) {
+      const type = {};
+      for (const input of row.querySelectorAll('[data-storage-field]')) {
+        type[input.dataset.storageField] = input.value;
+        if (input.type === 'checkbox') type[input.dataset.storageField] = input.checked;
+      }
+      data.storage_types.push(type);
+    }
   }
 
   var $alert = $form.find('.form_alert').addClass('d-none').text('');
@@ -104,6 +113,39 @@ $(document).on('click', '.js_post_action', function () {
       var error = (xhr.responseJSON && xhr.responseJSON.error) || { message: 'Something went wrong. Please try again.' };
       $('#page_alert').removeClass('d-none alert-success').addClass('alert-danger').text(error.message);
     });
+});
+
+$(document).on('change', '#zone_warehouse_id', async function () {
+  const warehouse = $(this);
+  const types = $('#storage_type_id');
+  const message = $('#zone_storage_message');
+  const submit = warehouse.closest('form').find('button[type="submit"]');
+  const previous = warehouse.data('request');
+  if (previous) previous.abort();
+  warehouse.removeData('request');
+  types.empty().append($('<option>').val('').text('Choose a storage type')).prop('disabled', true);
+  submit.prop('disabled', true);
+  message.text('Select a warehouse to load available storage types.');
+  if (!this.value) return;
+  message.text('Loading storage types…');
+  const request = $.getJSON('/get_storage_types', { warehouse_id: this.value });
+  warehouse.data('request', request);
+  try {
+    const response = await request;
+    if (warehouse.data('request') !== request) return;
+    for (const type of response.data.storage_types) types.append($('<option>').val(type._id).text(type.name));
+    if (!response.data.storage_types.length) {
+      message.text('Add or enable a storage type in City Settings.');
+      return;
+    }
+    message.text('');
+    types.prop('disabled', false);
+    submit.prop('disabled', false);
+  } catch (error) {
+    if (warehouse.data('request') !== request) return;
+    message.text('Unable to load storage types.');
+    if (error.responseJSON?.error?.message) message.text(error.responseJSON.error.message);
+  }
 });
 
 $(document).on('change', '#admin_type', function () {
@@ -194,7 +236,12 @@ $(document).on('input', '.js_qty_input', function () {
   var qty = Number($(this).val());
   $(this).siblings('.form-text').text(factor && qty > 0 ? '= ' + Number((qty / factor).toFixed(3)) + ' ' + code : '');
 });
-$(document).on('click', '.js_add_charge', function () {
+$(document).on('click', '.js_add_charge, .js_add_storage_type', function () {
+  if ($(this).hasClass('js_add_storage_type')) {
+    $('#city_storage_types').append(document.getElementById('city_storage_type_template').content.cloneNode(true));
+    $('#city_storage_types input[data-storage-field="name"]').last().trigger('focus');
+    return;
+  }
   var row = document.getElementById('city_charge_template').content.cloneNode(true);
   $('#city_charges').append(row).find('.js_empty_charges').addClass('d-none');
   $('#city_charges .js_city_charge').last().find('.js_edit_charge').trigger('click');
@@ -231,8 +278,9 @@ $(document).on('click', '.js_edit_charge', function () {
   $button.text('Edit');
 });
 
-$(document).on('click', '.js_remove_charge', function () {
+$(document).on('click', '.js_remove_charge, .js_remove_storage_type', function () {
   $(this).closest('tr').remove();
+  if ($(this).hasClass('js_remove_storage_type')) return;
   $('#city_charges .js_empty_charges').toggleClass('d-none', $('#city_charges .js_city_charge').length > 0);
 });
 

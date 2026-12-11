@@ -15,6 +15,11 @@ const charge_schema = new mongoose.Schema({
   sort_order: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
 });
 
+const storage_type_schema = new mongoose.Schema({
+  name: { type: String, required: true, maxlength: 100, trim: true },
+  is_active: { type: Boolean, default: true },
+});
+
 const city_schema = new mongoose.Schema({
   unique_id: { type: String, required: true, unique: true },
   name_en: { type: String, required: true, maxlength: 100 },
@@ -23,6 +28,7 @@ const city_schema = new mongoose.Schema({
   currency: { type: String, default: 'USD', required: true },
   timezone: { type: String, required: true },
   is_active: { type: Boolean, default: true },
+  storage_types: { type: [storage_type_schema], default: [] },
   procurement_revision: { type: Number, default: 0 },
   purchase_write_version: { type: Number, default: 0, select: false },
   procurement_settings: {

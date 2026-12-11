@@ -57,6 +57,7 @@ before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/, 'tests must run against a *_test database');
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15_000, autoIndex: false });
   await Promise.all(models.map((model) => model.deleteMany({})));
+  await mongoose.connection.db.collection('counters').deleteMany({ _id: { $in: ['warehouse', 'storage_zone'] } });
   await Promise.all(models.map((model) => model.syncIndexes()));
   const hashed = createHash('md5').update(password).digest('hex');
   await Admin.create({ name: 'Catalog Owner', email_normalized: owner_email, password: hashed, type: 0 });
@@ -82,7 +83,9 @@ test('master data seed is idempotent: Fruits, Vegetables, PCS, KG and no Fish', 
   const pcs = await Unit.findOne({ code: 'PCS' }).lean();
   assert.equal(pcs.unit_type, 'COUNT');
   assert.equal(pcs.allow_decimal, false);
-  ids.city = String((await City.findOne({ code: 'MGQ' }).lean())._id);
+  const city = await City.findOne({ code: 'MGQ' }).lean();
+  assert.deepEqual(city.storage_types, []);
+  ids.city = String(city._id);
   ids.fruits = String((await Category.findOne({ name_en: 'Fruits' }).lean())._id);
   ids.vegetables = String((await Category.findOne({ name_en: 'Vegetables' }).lean())._id);
   ids.kg = String(kg._id);
@@ -156,53 +159,157 @@ test('unit creation, duplicate codes and COUNT/WEIGHT rules', async () => {
   assert.equal(gram.status, 201);
 });
 
-test('warehouse creation and duplicate codes', async () => {
+test('warehouse codes are sequential, ignore submitted codes and stay fixed on edit', async () => {
   const owner = await sign_in(owner_email);
   const main = await post_json(owner, '/save_warehouse_details', { name: 'Mogadishu Main', code: 'mgq-01', city_id: ids.city, contact_phone: '+252 61 1234567' });
   assert.equal(main.status, 201);
   ids.main = main.body.data.id;
-  assert.equal((await Warehouse.findById(ids.main).lean()).code, 'MGQ-01');
+  assert.equal((await Warehouse.findById(ids.main).lean()).code, 'WRH-1');
 
   const duplicate = await post_json(owner, '/save_warehouse_details', { name: 'Copy', code: 'MGQ-01', city_id: ids.city });
-  assert.equal(duplicate.status, 400);
-  assert.ok(duplicate.body.error.fields.code);
+  assert.equal(duplicate.status, 201);
+  assert.equal(duplicate.body.data.code, 'WRH-2');
+  ids.secondary = duplicate.body.data.id;
+  await post_json(owner, '/update_warehouse_details', { id: ids.main, name: 'Mogadishu Main', city_id: ids.city, code: 'OVERRIDE' }).expect(200);
+  assert.equal((await Warehouse.findById(ids.main).lean()).code, 'WRH-1');
   const bad = await post_json(owner, '/save_warehouse_details', { name: '', code: 'x', contact_phone: 'call me' });
-  assert.deepEqual(Object.keys(bad.body.error.fields).sort(), ['city_id', 'code', 'contact_phone', 'name']);
+  assert.deepEqual(Object.keys(bad.body.error.fields).sort(), ['city_id', 'contact_phone', 'name']);
 
   const closed = await post_json(owner, '/save_warehouse_details', { name: 'Old Depot', code: 'OLD-01', city_id: ids.city, is_active: false });
   assert.equal(closed.status, 201);
   ids.closed = closed.body.data.id;
+  assert.equal(closed.body.data.code, 'WRH-3');
   assert.equal((await owner.agent.get('/warehouse_list?q=mogadishu')).status, 200);
 });
 
-test('storage zones validate the warehouse reference and inactive warehouses', async () => {
+test('storage zones validate warehouse and city storage type references', async () => {
   const owner = await sign_in(owner_email);
-  const unknown = await post_json(owner, '/save_storage_zone_details', { warehouse_id: new mongoose.Types.ObjectId().toString(), name: 'Cold', code: 'COLD-1', storage_type: 'REFRIGERATED' });
+  const city = await City.findById(ids.city).lean();
+  await post_json(owner, '/update_city_details', {
+    id: ids.city, revision: city.procurement_revision, name_en: city.name_en, name_so: city.name_so, code: city.code,
+    timezone: city.timezone, is_active: true, charges: [],
+    storage_types: [{ name: 'Cold room', is_active: true }, { name: 'Dry room', is_active: true }, { name: 'Receiving dock', is_active: true }],
+  }).expect(200);
+  const saved_city = await City.findById(ids.city).lean();
+  [ids.cold_type, ids.dry_type, ids.receiving_type] = saved_city.storage_types.map((type) => String(type._id));
+  const unknown = await post_json(owner, '/save_storage_zone_details', { warehouse_id: new mongoose.Types.ObjectId().toString(), name: 'Cold', code: 'COLD-1', storage_type_id: ids.cold_type });
   assert.equal(unknown.status, 400);
   assert.ok(unknown.body.error.fields.warehouse_id);
-  const inactive = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.closed, name: 'Cold', code: 'COLD-1', storage_type: 'REFRIGERATED' });
+  const inactive = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.closed, name: 'Cold', code: 'COLD-1', storage_type_id: ids.cold_type });
   assert.equal(inactive.status, 400);
   assert.match(inactive.body.error.fields.warehouse_id, /inactive/);
-  const bad_type = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Cold', code: 'COLD-1', storage_type: 'FREEZER' });
-  assert.ok(bad_type.body.error.fields.storage_type);
+  const bad_type = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Cold', code: 'COLD-1', storage_type_id: new mongoose.Types.ObjectId() });
+  assert.ok(bad_type.body.error.fields.storage_type_id);
 
-  const cold = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Cold room', code: 'cold-1', storage_type: 'REFRIGERATED' });
+  const cold = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Cold room', code: 'cold-1', storage_type_id: ids.cold_type });
   assert.equal(cold.status, 201);
   ids.cold = cold.body.data.id;
-  const duplicate = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Cold 2', code: 'COLD-1', storage_type: 'AMBIENT' });
-  assert.equal(duplicate.status, 400);
-  assert.ok(duplicate.body.error.fields.code);
-  const parked = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.closed, name: 'Old cold', code: 'COLD-1', storage_type: 'AMBIENT', is_active: false });
-  assert.equal(parked.status, 201, 'inactive zone may be recorded for an inactive warehouse; codes are unique per warehouse');
-  const activate = await post_json(owner, '/update_storage_zone_status', { id: parked.body.data.id, is_active: 'true' });
-  assert.equal(activate.status, 409);
+  assert.equal(cold.body.data.code, 'STR-1');
+  assert.equal(String((await StorageZone.findById(ids.cold).lean()).storage_type_id), ids.cold_type);
+  const another = await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.secondary, name: 'Cold 2', code: 'COLD-1', storage_type_id: ids.dry_type }).expect(201);
+  assert.equal(another.body.data.code, 'STR-2');
+  await post_json(owner, '/update_storage_zone_details', { id: another.body.data.id, warehouse_id: ids.secondary, name: 'Receiving area', code: 'OVERRIDE', storage_type_id: ids.receiving_type }).expect(200);
+  assert.equal((await StorageZone.findById(another.body.data.id).lean()).code, 'STR-2');
+  await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.closed, name: 'Old cold', storage_type_id: ids.dry_type, is_active: false }).expect(400);
 
   const add_page = await owner.agent.get('/add_storage_zone');
   assert.match(add_page.text, /Mogadishu Main/);
   assert.doesNotMatch(add_page.text, /Old Depot/, 'inactive warehouse not selectable');
   const list = await owner.agent.get(`/storage_zone_list?warehouse_id=${ids.main}&status=1`);
-  assert.match(list.text, /COLD-1/);
+  assert.match(list.text, /STR-1/);
   assert.doesNotMatch(list.text, /Old cold/);
+});
+
+test('city storage type names, active states and IDs are saved together and referenced types cannot be removed', async () => {
+  const owner = await sign_in(owner_email);
+  const clerk = await sign_in(clerk_email);
+  const city_body = {
+    name_en: 'Berbera', name_so: 'Berbera', code: 'BRB', timezone: 'Africa/Mogadishu', is_active: true, charges: [],
+  };
+  const created = await post_json(owner, '/save_city_details', city_body).expect(201);
+  const city = await City.findById(created.body.data.id).lean();
+  assert.deepEqual(city.storage_types, []);
+  await owner.agent.get('/edit_city?id=' + city._id).expect(200).expect(/Storage Types/);
+  const other = await post_json(owner, '/save_warehouse_details', { name: 'Berbera Warehouse', city_id: city._id }).expect(201);
+  const other_warehouse = other.body.data.id;
+  await owner.agent.get('/get_storage_types?warehouse_id=' + other_warehouse).expect(200).expect({ success: true, data: { storage_types: [] } });
+  const mogadishu = await City.findById(ids.city).lean();
+  const changes = {
+    ...city_body, id: ids.city, revision: mogadishu.procurement_revision, name_en: mogadishu.name_en, name_so: mogadishu.name_so, code: mogadishu.code,
+    storage_types: [...mogadishu.storage_types.map((type) => {
+      if (String(type._id) === ids.cold_type) return { ...type, name: 'Cold room renamed', is_active: false };
+      return type;
+    }), { name: 'Freezer', is_active: true }, { name: 'Waiting area', is_active: false }],
+  };
+  await post_json(owner, '/update_city_details', { ...changes, storage_types: [...changes.storage_types, { name: ' freezer ', is_active: false }] }).expect(400);
+  await post_json(owner, '/update_city_details', { ...changes, storage_types: [{ _id: new mongoose.Types.ObjectId(), name: 'Foreign', is_active: true }] }).expect(400);
+  await post_json(owner, '/update_city_details', changes).expect(200);
+  await seed_master_data();
+  const revised = await City.findById(ids.city).lean();
+  const [cold, dry, receiving, freezer] = revised.storage_types;
+  assert.deepEqual(Object.keys(cold).sort(), ['_id', 'is_active', 'name']);
+  assert.equal(String(cold._id), ids.cold_type);
+  assert.equal(cold.name, 'Cold room renamed');
+  assert.equal(cold.is_active, false);
+  const edit = await owner.agent.get('/edit_city?id=' + ids.city).expect(200);
+  assert.match(edit.text, /value="Freezer"/);
+  assert.match(edit.text, /value="Waiting area"/);
+  await owner.agent.get('/get_storage_types?warehouse_id=' + ids.main).expect(200).expect((response) => {
+    assert.deepEqual(response.body.data.storage_types, [dry, receiving, freezer].map((type) => ({ _id: String(type._id), name: type.name })));
+  });
+  await owner.agent.get('/get_storage_types?warehouse_id=' + ids.closed).expect(404);
+  await clerk.agent.get('/get_storage_types?warehouse_id=' + ids.main).expect(403);
+  await post_json(clerk, '/update_city_details', changes).expect(403);
+  await post_json(owner, '/save_storage_zone_details', { warehouse_id: other_warehouse, name: 'Not allowed', storage_type_id: freezer._id }).expect(400);
+  await post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Not allowed', storage_type_id: cold._id }).expect(400);
+  await post_json(owner, '/update_storage_zone_details', { id: ids.cold, warehouse_id: ids.main, name: 'Old cold zone', storage_type_id: cold._id }).expect(200);
+  await owner.agent.post('/edit_storage_zone').type('form').send({ _csrf: owner.csrf, id: ids.cold }).expect(200).expect(/Cold room renamed \(Disabled\)/);
+  await owner.agent.get('/storage_zone_list?warehouse_id=' + ids.main + '&storage_type_id=' + cold._id).expect(200).expect(/Old cold zone/);
+  assert.equal((await StorageZone.findById(ids.cold).lean()).code, 'STR-1');
+  await post_json(owner, '/update_city_details', { ...changes, revision: revised.procurement_revision, storage_types: revised.storage_types.slice(1) })
+    .expect(409).expect((response) => assert.equal(response.body.error.code, 'STORAGE_TYPE_IN_USE'));
+  await post_json(owner, '/update_city_details', { ...changes, revision: revised.procurement_revision, storage_types: revised.storage_types.slice(0, -1) }).expect(200);
+  assert.deepEqual((await City.findById(ids.city).lean()).storage_types.map((type) => type.name), ['Cold room renamed', 'Dry room', 'Receiving dock', 'Freezer']);
+});
+
+test('concurrent warehouse and storage zone submissions allocate independent unique sequences', async () => {
+  const owner = await sign_in(owner_email);
+  const warehouse_requests = [];
+  const zone_requests = [];
+  for (let index = 1; index <= 5; index += 1) {
+    warehouse_requests.push(post_json(owner, '/save_warehouse_details', { name: 'Warehouse ' + index, city_id: ids.city }).expect(201));
+    zone_requests.push(post_json(owner, '/save_storage_zone_details', { name: 'Receiving ' + index, warehouse_id: ids.main, storage_type_id: ids.receiving_type }).expect(201));
+  }
+  const [warehouses, zones] = await Promise.all([Promise.all(warehouse_requests), Promise.all(zone_requests)]);
+  assert.deepEqual(warehouses.map((response) => response.body.data.code).sort(), ['WRH-5', 'WRH-6', 'WRH-7', 'WRH-8', 'WRH-9']);
+  assert.deepEqual(zones.map((response) => response.body.data.code).sort(), ['STR-3', 'STR-4', 'STR-5', 'STR-6', 'STR-7']);
+});
+
+test('a concurrent zone assignment cannot leave a removed type referenced', async () => {
+  const owner = await sign_in(owner_email);
+  const current = await City.findById(ids.city).lean();
+  const request_body = {
+    id: ids.city, revision: current.procurement_revision, name_en: current.name_en, name_so: current.name_so,
+    code: current.code, timezone: current.timezone, is_active: true, charges: [],
+  };
+  await post_json(owner, '/update_city_details', {
+    ...request_body, storage_types: [...current.storage_types, { name: 'Concurrent room', is_active: true }],
+  }).expect(200);
+  const city = await City.findById(ids.city).lean();
+  const type = city.storage_types.at(-1);
+  const [assignment, removal] = await Promise.all([
+    post_json(owner, '/save_storage_zone_details', { warehouse_id: ids.main, name: 'Concurrent zone', storage_type_id: type._id }),
+    post_json(owner, '/update_city_details', { ...request_body, revision: city.procurement_revision, storage_types: city.storage_types.slice(0, -1) }),
+  ]);
+  const exists = await City.exists({ _id: ids.city, 'storage_types._id': type._id });
+  if (assignment.status === 201) {
+    assert.equal(removal.status, 409);
+    assert.ok(exists);
+  } else {
+    assert.equal(assignment.status, 400);
+    assert.equal(removal.status, 200);
+    assert.equal(exists, null);
+  }
 });
 
 test('products: count and weight quantities, references, SKU, no stock', async () => {

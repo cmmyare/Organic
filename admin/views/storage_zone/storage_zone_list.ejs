@@ -27,12 +27,12 @@
           </select>
         </div>
         <div class="col-6 col-md-3">
-          <label class="form-label small mb-1" for="storage_type">Storage type</label>
-          <select class="form-select form-select-sm" id="storage_type" name="storage_type">
+          <label class="form-label small mb-1" for="storage_type_id">Storage type</label>
+          <select class="form-select form-select-sm" id="storage_type_id" name="storage_type_id">
             <option value="">All</option>
-            <% storage_types.forEach((item) => { %>
-              <option value="<%= item %>" <%= filters.storage_type === String(item) ? 'selected' : '' %>><%= item %></option>
-            <% }) %>
+            <% for (const type of storage_types.values()) { %>
+              <option value="<%= type._id %>" <% if (filters.storage_type_id === String(type._id)) { %>selected<% } %>><%= type.name %><% if (!type.is_active) { %> (Disabled)<% } %></option>
+            <% } %>
           </select>
         </div>
         <div class="col-6 col-md-3">
@@ -64,7 +64,7 @@
                 <td class="text-nowrap"><strong><%= row.code %></strong></td>
                 <td><%= row.name %></td>
                 <td><%= row.warehouse_id ? `${row.warehouse_id.name} (${row.warehouse_id.code})` : '—' %><% if (row.warehouse_id && !row.warehouse_id.is_active) { %> <span class="badge text-bg-secondary">Inactive</span><% } %></td>
-                <td><%= row.storage_type %></td>
+                <td><%= storage_types.get(String(row.storage_type_id))?.name ?? row.storage_type ?? 'Unknown storage type' %></td>
                 <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
                 <td class="text-nowrap"><%= format_date(row.created_at) %></td>
                 <td>

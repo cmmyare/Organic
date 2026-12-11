@@ -15,8 +15,7 @@
         </div>
         <div class="col-md-4">
           <label class="form-label" for="code">Code</label>
-          <input class="form-control text-uppercase" id="code" name="code" maxlength="20" value="<%= target ? target.code : '' %>" placeholder="MGQ-01" required>
-          <div class="invalid-feedback"></div>
+          <input class="form-control" id="code" value="<%= target?.code %>" placeholder="Automatically generated" readonly>
         </div>
         <div class="col-md-8">
           <label class="form-label" for="address">Address</label>

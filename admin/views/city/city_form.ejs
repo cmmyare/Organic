@@ -36,6 +36,36 @@
       <template id="city_charge_template"><%- include('charge_row', { charge: {} }) %></template>
     <% } %>
   </section>
+  <section class="origin-panel mt-3">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+      <h2 class="h5 mb-0">Storage Types</h2>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm origin-table align-middle">
+        <thead><tr><th class="w-75">Storage Type Name</th><th>Active</th><% if (!details) { %><th>Action</th><% } %></tr></thead>
+        <tbody id="city_storage_types">
+        <% for (const type of [...storage_types, null]) { %>
+          <% if (!type && details) continue; %>
+          <% if (!type) { %><template id="city_storage_type_template"><% } %>
+          <tr class="js_city_storage_type">
+            <td>
+              <% if (type?._id) { %><input type="hidden" data-storage-field="_id" value="<%= type._id %>"><% } %>
+              <input class="form-control" aria-label="Storage type name" data-storage-field="name" maxlength="100" value="<%= type?.name %>" placeholder="Enter storage type name" <% if (details) { %>readonly<% } else { %>required<% } %>>
+            </td>
+            <td>
+              <div class="form-check form-switch mb-0">
+                <input class="form-check-input" type="checkbox" role="switch" aria-label="Enable storage type" data-storage-field="is_active" <% if (type?.is_active !== false) { %>checked<% } %> <% if (details) { %>disabled<% } %>>
+              </div>
+            </td>
+            <% if (!details) { %><td><button type="button" class="btn btn-sm btn-outline-danger js_remove_storage_type">Remove</button></td><% } %>
+          </tr>
+          <% if (!type) { %></template><% } %>
+        <% } %>
+        </tbody>
+      </table>
+    </div>
+    <% if (!details) { %><button type="button" class="btn btn-outline-success btn-sm mt-2 js_add_storage_type">+ Add Storage Type</button><% } %>
+  </section>
   <% if (!details) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/city_list">Cancel</a><button type="submit" class="btn btn-origin">Save City</button></div><% } %>
 </form>
 <%- include('../partials/layout_end') %>

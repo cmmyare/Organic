@@ -95,9 +95,22 @@ After reviewing the report, pause writers to the existing pricing and warehouse 
 4. Save a draft and change the city defaults. Verify that confirmation requires review, that saved draft inputs remain visible, and that orders confirmed earlier retain their saved totals. Cancel an eligible order and verify its reason and activity history.
 5. Sign in as a Sub Admin with view grants only. Check that direct edit URLs, purchase settings AJAX, and confirmation or cancellation requests are denied. Verify that a buyer needs the separate Override Purchase Charges grant to override a fixed or percentage charge.
 
+## City storage and automatic codes
+
+```powershell
+npm run storage:migrate
+```
+
+The report previews ObjectIds for existing city storage types and matches legacy zone strings to types already saved for the warehouse’s city. After approval, pause city, warehouse and storage zone writes and run `npm run storage:migrate -- --apply`. Unmatched zones keep their historical type. Link the warehouse to its city, if needed, and add a type with the historical name before rerunning. To review legacy warehouse or zone renumbering separately, use `npm run storage:migrate -- --codes`. A fresh city starts with an empty list. Move existing zones before changing a warehouse to another city, since zone types belong to their original city.
+
+1. Open **Settings → Cities → Edit**. Add several storage types, set each Active switch, and save the city once. Reopen it to verify the saved rows.
+2. Open **Inventory → Storage Zones → Add**. Select a warehouse, then switch to a warehouse in another city. Verify the choices refresh and the earlier selection clears.
+3. Disable a type already used by a zone. Verify the zone still displays its type and that the Add form omits it. Remove an unused type from the city and save. The server will ask you to disable any referenced type you try to remove.
+4. Create and edit a warehouse and storage zone. Verify the generated `WRH-N` and `STR-N` codes stay fixed after editing.
+
 ## Run
 
-Each process starts independently:
+Nodemon restarts the admin when admin or shared files change. It restarts the API when app or shared files change. Start the two development processes with the commands below.
 
 ```powershell
 npm run dev:admin    # http://127.0.0.1:3001  (sign in at /login)

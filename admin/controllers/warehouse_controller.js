@@ -1,12 +1,12 @@
 import mongoose from 'mongoose';
 import { City } from '../../shared/models/city.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
+import { StorageZone } from '../../shared/models/storage_zone.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
 const search_fields = { name: 'Name', code: 'Code', city: 'City' };
 const warehouse_fields = 'name code address city city_id contact_name contact_phone description is_active';
-const code_pattern = /^[A-Z0-9][A-Z0-9_-]{1,19}$/;
 const phone_pattern = /^\+?[0-9 ]{7,20}$/;
 
 export async function list_warehouse(req, res) {
@@ -53,7 +53,6 @@ export async function save_warehouse_details(req, res) {
   const body = req.body || {};
   const values = {
     name: String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100),
-    code: String(body.code || '').trim().toUpperCase(),
     address: String(body.address || '').trim().slice(0, 300) || null,
     city_id: String(body.city_id || ''),
     contact_name: String(body.contact_name || '').trim().slice(0, 100) || null,
@@ -64,13 +63,17 @@ export async function save_warehouse_details(req, res) {
 
   const fields = {};
   if (!values.name) fields.name = 'Enter the warehouse name.';
-  if (!code_pattern.test(values.code)) fields.code = 'Use 2-20 capital letters, digits, - or _.';
-  else if (await Warehouse.exists({ code: values.code })) fields.code = 'Another warehouse already uses this code.';
   if (!mongoose.isValidObjectId(values.city_id) || !await City.exists({ _id: values.city_id, is_active: true })) fields.city_id = 'Choose an active city.';
   if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
   }
+
+  const counters = mongoose.connection.db.collection('counters');
+  do {
+    const counter = await counters.findOneAndUpdate({ _id: 'warehouse' }, { $inc: { sequence: 1 } }, { upsert: true, returnDocument: 'after' });
+    values.code = 'WRH-' + counter.sequence;
+  } while (await Warehouse.exists({ code: values.code }));
 
   let warehouse;
   try {
@@ -83,18 +86,17 @@ export async function save_warehouse_details(req, res) {
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_created', target_type: 'warehouse', target_id: warehouse._id,
     before: null, after: values, request_id: req.id,
   });
-  return res.status(201).json({ success: true, data: { id: String(warehouse._id) } });
+  return res.status(201).json({ success: true, data: { id: String(warehouse._id), code: warehouse.code } });
 }
 
 export async function update_warehouse_details(req, res) {
   const body = req.body || {};
   const id = String(body.id || '');
-  const before = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select(warehouse_fields).lean() : null;
+  const before = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select(warehouse_fields + ' __v').lean() : null;
   if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Warehouse not found.' }, request_id: req.id });
 
   const values = {
     name: String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100),
-    code: String(body.code || '').trim().toUpperCase(),
     address: String(body.address || '').trim().slice(0, 300) || null,
     city_id: String(body.city_id || ''),
     contact_name: String(body.contact_name || '').trim().slice(0, 100) || null,
@@ -104,23 +106,31 @@ export async function update_warehouse_details(req, res) {
 
   const fields = {};
   if (!values.name) fields.name = 'Enter the warehouse name.';
-  if (!code_pattern.test(values.code)) fields.code = 'Use 2-20 capital letters, digits, - or _.';
-  else if (await Warehouse.exists({ code: values.code, _id: { $ne: before._id } })) fields.code = 'Another warehouse already uses this code.';
-  if (!mongoose.isValidObjectId(values.city_id) || !await City.exists({ _id: values.city_id, $or: [{ is_active: true }, { _id: before.city_id }] })) fields.city_id = 'Choose an active city.';
+  let city;
+  const changing_city = String(before.city_id) !== values.city_id;
+  if (mongoose.isValidObjectId(values.city_id)) city = await City.findById(values.city_id).select('is_active').lean();
+  if (!city) fields.city_id = 'Choose an active city.';
+  else if (changing_city) {
+    if (!city.is_active) fields.city_id = 'Choose an active city.';
+    else if (before.city_id && await StorageZone.exists({ warehouse_id: before._id })) {
+      fields.city_id = 'Move the storage zones before changing this warehouse’s city.';
+    }
+  }
   if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
   }
 
-  try {
-    await Warehouse.updateOne({ _id: before._id }, { $set: values });
-  } catch (error) {
-    if (error.code !== 11000) throw error;
-    return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'Another warehouse already uses this code.' }, request_id: req.id });
+  const filter = { _id: before._id };
+  if (changing_city) {
+    if (before.__v === undefined) filter.__v = { $exists: false };
+    else filter.__v = before.__v;
   }
+  const updated = await Warehouse.updateOne(filter, { $set: values });
+  if (!updated.matchedCount) return res.status(409).json({ success: false, error: { code: 'WAREHOUSE_CHANGED', message: 'The warehouse changed. Reload it and try again.' } });
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_updated', target_type: 'warehouse', target_id: before._id,
-    before, after: values, request_id: req.id,
+    before, after: { ...values, code: before.code }, request_id: req.id,
   });
   return res.json({ success: true, data: { id } });
 }

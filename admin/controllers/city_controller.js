@@ -3,9 +3,10 @@ import { City } from '../../shared/models/city.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 import { charge_methods, charge_operations, valid_code } from '../../shared/constants/procurement.js';
 import { parse_scaled_decimal } from '../../shared/services/procurement.js';
+import { StorageZone } from '../../shared/models/storage_zone.js';
 
 const search_fields = { name_en: 'English name', name_so: 'Somali name', code: 'Code', unique_id: 'ID' };
-const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings created_by updated_by created_at updated_at __v';
+const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types created_by updated_by created_at updated_at __v';
 
 export async function list_city(req, res) {
   const q = String(req.query.q || '').trim().slice(0, 100);
@@ -35,7 +36,9 @@ export async function city_form(req, res) {
   const city = editing && mongoose.isValidObjectId(id) ? await City.findById(id).lean() : null;
   if (editing && !city) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'City not found.' });
   const title = details ? `City Details — ${city.name_en}` : city ? `Edit City — ${city.name_en}` : 'Add City';
-  return res.render('city/city_form', { title, active_url: '/city_list', city, details, charge_methods, charge_operations });
+  let storage_types = [];
+  if (Array.isArray(city?.storage_types)) storage_types = city.storage_types;
+  return res.render('city/city_form', { title, active_url: '/city_list', city, details, charge_methods, charge_operations, storage_types });
 }
 
 export async function save_city(req, res) {
@@ -92,19 +95,79 @@ export async function save_city(req, res) {
     });
   }
   if (!fields.charges && seen_ids.size !== previous_ids.size) fields.charges = 'Deactivate existing charges to remove them from new purchases.';
+
+  const previous_types = before?.storage_types ?? [];
+  const storage_types = [];
+  const existing = new Map();
+  if (body.storage_types !== undefined) {
+    for (const type of previous_types) {
+      if (!type._id) return res.status(409).json({ success: false, error: { code: 'LEGACY_STORAGE_TYPES', message: 'Migrate this city’s existing storage types before editing them.' } });
+      existing.set(String(type._id), type._id);
+    }
+    const names = new Set();
+    if (!Array.isArray(body.storage_types)) fields.storage_types = 'Enter valid storage types.';
+    else {
+      for (const row of body.storage_types) {
+        if (!(typeof row?.name === 'string' && typeof row.is_active === 'boolean')) {
+          fields.storage_types = 'Enter a name and active status for every storage type.';
+          break;
+        }
+        const name = row.name.trim();
+        if (!(name.length > 0 && name.length <= 100)) {
+          fields.storage_types = 'Storage type names must be 1–100 characters.';
+          break;
+        }
+        const name_key = name.normalize('NFKC').toLowerCase();
+        if (names.has(name_key)) {
+          fields.storage_types = 'Storage type names must be unique within a city.';
+          break;
+        }
+        names.add(name_key);
+        let _id = new mongoose.Types.ObjectId();
+        if (row._id) {
+          _id = existing.get(row._id);
+          if (!_id) {
+            fields.storage_types = 'A storage type is invalid or was included more than once.';
+            break;
+          }
+          existing.delete(row._id);
+        }
+        storage_types.push({ _id, name, is_active: row.is_active });
+      }
+    }
+  }
   if (Object.keys(fields).length) {
-    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: fields.charges || 'Check the highlighted fields.', fields } });
+    let message = 'Check the highlighted fields.';
+    if (fields.charges) message = fields.charges;
+    if (fields.storage_types) message = fields.storage_types;
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message, fields } });
   }
 
   const values = {
     name_en, name_so, code,
     currency: 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id,
   };
+  if (body.storage_types !== undefined) values.storage_types = storage_types;
   let city;
   try {
     if (before) {
-      city = await City.findOneAndUpdate({ _id: id, procurement_revision: body.revision },
+      const query = City.findOneAndUpdate({ _id: id, procurement_revision: body.revision },
         { $set: values, $inc: { procurement_revision: 1 } }, { returnDocument: 'after', runValidators: true }).lean();
+      if (existing.size) {
+        const session = await mongoose.startSession();
+        try {
+          city = await session.withTransaction(async () => {
+            const used = await StorageZone.exists({ storage_type_id: { $in: [...existing.values()] } }).session(session);
+            if (used) return false;
+            return await query.clone().session(session);
+          });
+        } finally {
+          await session.endSession();
+        }
+        if (city === false) return res.status(409).json({ success: false, error: { code: 'STORAGE_TYPE_IN_USE', message: 'A storage zone uses this type. Disable the type instead.', fields: { storage_types: 'Disable types used by existing zones.' } } });
+      } else {
+        city = await query;
+      }
       if (!city) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
     } else {
       const _id = new mongoose.Types.ObjectId();
@@ -121,6 +184,10 @@ export async function save_city(req, res) {
   });
   const previous_charges = new Map((before?.procurement_settings || []).map((row) => [String(row._id), row]));
   const changes = [];
+  if (values.storage_types && JSON.stringify(previous_types) !== JSON.stringify(storage_types)) {
+    changes.push({ admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_storage_updated', target_type: 'city',
+      target_id: city._id, before: previous_types, after: storage_types, request_id: req.id });
+  }
   for (const charge of city.procurement_settings) {
     const old = previous_charges.get(String(charge._id));
     const fields = ['name', 'code', 'operation', 'calculation_type', 'default_amount_cents', 'default_percentage_bps', 'allow_override', 'is_required', 'is_active', 'sort_order'];

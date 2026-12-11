@@ -8,8 +8,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "dev:admin": "node --watch admin/index.js",
-    "dev:api": "node --watch app/index.js",
+    "dev:admin": "nodemon --watch admin --watch shared --ext js,json,ejs,css admin/index.js",
+    "dev:api": "nodemon --watch app --watch shared --ext js,json app/index.js",
     "start:admin": "node admin/index.js",
     "start:api": "node app/index.js",
     "seed:admin": "node scripts/seed/seed_admin.js",
@@ -20,7 +20,12 @@
     "seed:menus": "node scripts/seed/seed_menus.js",
     "seed:master_data": "node scripts/seed/seed_master_data.js",
     "migrate:names": "node scripts/seed/migrate_bilingual_names.js",
-    "city:backfill": "node scripts/seed/backfill_city_ids.js"
+    "city:backfill": "node scripts/seed/backfill_city_ids.js",
+    "storage:migrate": "node scripts/seed/migrate_storage.js"
+  },
+  "nodemonConfig": {
+    "signal": "SIGTERM",
+    "ignore": ["**/node_modules/**", "**/logs/**", "**/uploads/**", "**/docs/**"]
   },
   "dependencies": {
     "bootstrap": "5.3.9",
@@ -42,6 +47,7 @@
     "@eslint/js": "10.0.1",
     "eslint": "10.15.0",
     "globals": "17.14.0",
+    "nodemon": "3.1.14",
     "supertest": "7.3.2"
   }
 }

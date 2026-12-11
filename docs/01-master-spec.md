@@ -5,6 +5,8 @@ if they differ, ask the founder. Target: functional MVP by 31 Dec 2026.
 
 ## Implementation contract
 
+Nodemon watches admin, API and shared source during development. Production continues to use the Node entry points.
+
 Read this file and `docs/02-daily-plan.md` before coding. Work on exactly one daily task at a time.
 Inspect existing code and tests first; propose the smallest change; implement, test, and update
 `docs/03-progress.md`. Never claim tests passed without running them. Do not introduce a new framework or
@@ -174,6 +176,10 @@ key (not arbitrary URL). Permissions: `can_create_product`, `can_edit_product`, 
 **Acceptance:** 3 mangoes = $1.50; 1.5 kg potatoes = $1.50; reject fractional pieces/invalid increments; inactive hidden.
 
 ## 06. Cities, procurement and warehouse
+
+Each city starts with an empty embedded storage types list. Administrators enter a name and active status for each type when saving the city. Names are unique within a city. Storage zones reference the selected type’s ObjectId. Storage zone forms load active types for the selected warehouse’s city. Existing zones retain a disabled type, and a referenced type cannot be removed.
+
+New warehouses get `WRH-N` and new storage zones get `STR-N` from independent global MongoDB counters. The server allocates each number atomically at creation. Editing and deactivating records preserve their code. Legacy renumbering preserves record IDs and relationships and requires explicit approval.
 
 Cities have case-insensitive unique `name_en` and `name_so` fields, a unique city code, a time zone, a currency (USD for the MVP), an active status and dynamic procurement settings. Each setting defines a charge with a city-unique code, operation, method, default, override permission, required flag, active status and sort order. Operations store `0` for Add and `1` for Deduct. Methods store `0` for Manual, `1` for Fixed and `2` for Percentage. Admin forms display these labels.
 
