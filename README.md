@@ -83,8 +83,8 @@ After reviewing the report, pause writers to the existing pricing and warehouse 
 | Module | Page URLs |
 |---|---|
 | Cities | `/city_list`, `/add_city`, `/edit_city?id=<ID>`, `/city_details?id=<ID>` |
-| Suppliers | `/supplier_list`, `/add_supplier`, `/edit_supplier?id=<ID>`, `/supplier_details?id=<ID>`, `/supplier_purchase_history?supplier_id=<ID>` |
-| Purchase orders | `/purchase_order_list`, `/add_purchase_order`, `/edit_purchase_order?id=<ID>`, `/purchase_order_details?id=<ID>`, `/confirm_purchase_order?id=<ID>` |
+| Suppliers | `/supplier_list`, `/add_supplier`, `/edit_supplier?id=<ID>`, `/supplier_details?id=<ID>`, POST `/supplier_purchase_history` |
+| Purchase orders | `/purchase_order_list`, `/add_purchase_order`, POST `/edit_purchase_order`, POST `/purchase_order_details`, POST `/confirm_purchase_order` |
 | City pricing | `/product_price_list?city_id=<ID>`, `/update_product_price`, `/product_price_history?city_id=<ID>` |
 
 ### Manual acceptance checks
@@ -94,6 +94,16 @@ After reviewing the report, pause writers to the existing pricing and warehouse 
 3. Set up manual, fixed, and percentage charges in City Management. To reproduce the brief, use a $140 item subtotal, $10 manual transportation, $2 fixed loading, and a 2% deduction. Check the $149.20 total and confirm that the item selling and purchase units can differ.
 4. Save a draft and change the city defaults. Verify that confirmation requires review, that saved draft inputs remain visible, and that orders confirmed earlier retain their saved totals. Cancel an eligible order and verify its reason and activity history.
 5. Sign in as a Sub Admin with view grants only. Check that direct edit URLs, purchase settings AJAX, and confirmation or cancellation requests are denied. Verify that a buyer needs the separate Override Purchase Charges grant to override a fixed or percentage charge.
+
+## Purchase order IDs
+
+New purchase orders use the `PU-1`, `PU-2`, `PU-3` sequence. Use the report to review proposed IDs for existing purchases.
+
+```powershell
+npm run purchase:migrate_ids
+```
+
+To apply the reviewed IDs, pause purchase writes and run `npm run purchase:migrate_ids -- --apply`. The migration creates the purchase indexes and updates each legacy `unique_id` and the purchase counter in one transaction. It preserves existing order numbers, MongoDB ObjectIds, and relationships.
 
 ## City storage and automatic codes
 

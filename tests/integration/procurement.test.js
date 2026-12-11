@@ -50,6 +50,10 @@ function post(user, url, body) {
   return user.agent.post(url).set('X-Requested-With', 'XMLHttpRequest').set('X-CSRF-Token', user.csrf).send(body);
 }
 
+function open_purchase_page(user, url, body) {
+  return user.agent.post(url).type('form').send({ ...body, _csrf: user.csrf });
+}
+
 function charge(name, code, calculation_type, default_value, options = {}) {
   return { name, code, operation: 0, calculation_type, default_value, allow_override: false, is_required: false,
     is_active: true, sort_order: 0, ...options };
@@ -86,6 +90,7 @@ before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/);
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15000, autoIndex: false });
   await Promise.all(models.map((model) => model.deleteMany({})));
+  await mongoose.connection.db.collection('counters').deleteOne({ _id: 'purchase_order' });
   await seed_menus();
   await seed_master_data();
   const menus = await Menu.find({ url: { $ne: null } }).lean();
@@ -115,6 +120,7 @@ before(async () => {
 after(async () => {
   if (mongoose.connection.readyState !== 1) return;
   await Promise.all(models.map((model) => model.deleteMany({})));
+  await mongoose.connection.db.collection('counters').deleteOne({ _id: 'purchase_order' });
   await mongoose.disconnect();
 });
 
@@ -180,6 +186,26 @@ test('warehouses preserve legacy labels and suppliers separate location from ope
   assert.deepEqual(settings.body.data.suppliers.map((row) => row._id), [ids.supplier]);
 });
 
+test('concurrent purchase creation assigns sequential IDs and can resume an existing sequence', async () => {
+  const input = await purchase_input({ unique_id: 'PU-999', purchase_order_number: 'untrusted' });
+  const responses = await Promise.all(Array.from({ length: 4 }, () => post(owner, '/save_purchase_order', input).expect(201)));
+  const orders = await PurchaseOrder.find({ _id: { $in: responses.map((response) => response.body.data.id) } }).lean();
+  assert.deepEqual(orders.map((order) => order.unique_id).sort(), ['PU-1', 'PU-2', 'PU-3', 'PU-4']);
+  assert.ok(orders.every((order) => order.purchase_order_number === order.unique_id));
+
+  const counters = mongoose.connection.db.collection('counters');
+  const warehouse_counter = await counters.findOne({ _id: 'warehouse' });
+  await counters.deleteOne({ _id: 'purchase_order' });
+  const confirmed = await post(owner, '/save_purchase_order', { ...input, intent: 'confirm' }).expect(201);
+  const order = await PurchaseOrder.findById(confirmed.body.data.id).lean();
+  assert.equal(order.unique_id, 'PU-5');
+  assert.equal(order.status, 1);
+  assert.deepEqual(await counters.findOne({ _id: 'warehouse' }), warehouse_counter);
+  await owner.agent.get('/purchase_order_list').query({ search_by: 'unique_id', q: 'PU-5' }).expect(200).expect(/<td[^>]*>PU-5<\/td>/);
+  await open_purchase_page(owner, '/supplier_purchase_history', { supplier_id: ids.supplier, search_by: 'unique_id', q: 'PU-5', page: 1 })
+    .expect(200).expect(/<td[^>]*>PU-5<\/td>/).expect(/name="page" value="1" aria-current="page"/);
+});
+
 test('purchases reject incompatible references, invalid items and charges', async () => {
   const sample = await purchase_input();
   const invalid = [
@@ -220,19 +246,22 @@ test('drafts use exact cents and grams, preserve snapshots and support concurren
   assert.equal(draft.total_deductions_cents, 280);
   assert.equal(draft.total_amount_cents, 14920);
   assert.equal(draft.charges.find((row) => row.charge_code === 'DISCOUNT').operation, 1);
-  await owner.agent.get('/edit_purchase_order?id=' + ids.order).expect(200).expect(/Saved draft charges/);
+  await open_purchase_page(owner, '/edit_purchase_order', { id: ids.order }).expect(200).expect(/Saved draft charges/);
   const fractional = await post(owner, '/update_purchase_order', { ...input, id: ids.order, revision: 0,
     items: [{ ...input.items[1], quantity: '0.5', unit_cost: '1.00' }, { ...input.items[2], quantity: '1.5', unit_cost: '1.00' }] }).expect(200);
   assert.equal(fractional.body.data.id, ids.order);
   const updated = await PurchaseOrder.findById(ids.order).lean();
+  assert.equal(updated.unique_id, draft.unique_id);
   assert.deepEqual(updated.items.map((item) => [item.ordered_quantity_base, item.line_total_cents]), [[500, 50], [1500, 150]]);
   const restored = await post(owner, '/update_purchase_order', { ...input, id: ids.order, revision: 1 }).expect(200);
   assert.equal(restored.body.data.id, ids.order);
-  await owner.agent.get('/confirm_purchase_order?id=' + ids.order).expect(200).expect(/149.20/);
+  await open_purchase_page(owner, '/confirm_purchase_order', { id: ids.order }).expect(200).expect(/149.20/);
+  assert.equal((await PurchaseOrder.findById(ids.order).lean()).status, 0);
   const responses = await Promise.all([1, 2].map(() => post(owner, '/confirm_purchase_order', { id: ids.order, revision: 2 })));
   assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
   const confirmed = await PurchaseOrder.findById(ids.order).lean();
   assert.equal(confirmed.status, 1);
+  assert.equal(confirmed.unique_id, draft.unique_id);
   assert.equal(confirmed.total_amount_cents, 14920);
   assert.equal(await ActivityLog.countDocuments({ target_id: confirmed._id, action: 'purchase_order_confirmed' }), 1);
   assert.deepEqual(await Product.findById(ids.potato).lean(), product_before);
@@ -245,8 +274,9 @@ test('drafts use exact cents and grams, preserve snapshots and support concurren
   await PurchaseOrder.updateOne({ _id: ids.order }, { $set: { receipt_count: 0 } });
   await post(owner, '/cancel_purchase_order', { id: ids.order, revision: confirmed.revision, reason: 'Supplier cannot deliver' }).expect(200);
   await post(owner, '/cancel_purchase_order', { id: ids.order, revision: confirmed.revision + 1, reason: 'Already cancelled' }).expect(409);
-  await owner.agent.get('/purchase_order_details?id=' + ids.order).expect(200).expect(/Supplier cannot deliver/);
-  await owner.agent.get('/supplier_purchase_history?supplier_id=' + ids.supplier + '&status=4&city_id=' + ids.city)
+  await open_purchase_page(owner, '/purchase_order_details', { id: ids.order }).expect(200).expect(/Supplier cannot deliver/)
+    .expect((response) => assert.ok(response.text.includes(`<h2 class="h5">${draft.unique_id}</h2>`)));
+  await open_purchase_page(owner, '/supplier_purchase_history', { supplier_id: ids.supplier, status: 4, city_id: ids.city })
     .expect(200).expect(/Cancelled/).expect(/149.20/);
 });
 
@@ -256,7 +286,7 @@ test('settings changes require draft review and preserve old financial snapshots
   const id = saved.body.data.id;
   await revise_city({ LOADING: { default_value: 7 }, OTHER: { is_active: false } }).then((response) => assert.equal(response.status, 200, JSON.stringify(response.body)));
   await post(owner, '/confirm_purchase_order', { id, revision: 0 }).expect(409);
-  await owner.agent.get('/confirm_purchase_order?id=' + id).expect(200).expect(/City settings changed/);
+  await open_purchase_page(owner, '/confirm_purchase_order', { id }).expect(200).expect(/City settings changed/);
   assert.equal((await PurchaseOrder.findById(id)).total_amount_cents, 14920);
   const refreshed = await purchase_input({ id, revision: 0 });
   await post(owner, '/update_purchase_order', refreshed).expect(409);
@@ -275,6 +305,17 @@ test('new Day 7 pages and AJAX use immediate menu grants and CSRF', async () => 
   await reader.agent.get('/city_list').expect(200);
   await reader.agent.get('/edit_city?id=' + ids.city).expect(403);
   await reader.agent.get('/purchase_order_list').expect(200);
+  await open_purchase_page(reader, '/purchase_order_details', { id: ids.order }).expect(200);
+  await open_purchase_page(reader, '/edit_purchase_order', { id: ids.order }).expect(403);
+  await open_purchase_page(reader, '/confirm_purchase_order', { id: ids.order }).expect(403);
+  await open_purchase_page(reader, '/supplier_purchase_history', { supplier_id: ids.supplier }).expect(403);
+  for (const path of ['/purchase_order_details', '/edit_purchase_order', '/confirm_purchase_order', '/supplier_purchase_history']) {
+    const query = { id: ids.order, supplier_id: ids.supplier };
+    await owner.agent.get(path).query(query).expect(404);
+    await owner.agent.post(path).type('form').send(query).expect(403);
+    await open_purchase_page(owner, path + '?' + new URLSearchParams(query), {}).expect(404);
+    await open_purchase_page(owner, path, { id: 'invalid-id', supplier_id: 'invalid-id' }).expect(404);
+  }
   await reader.agent.get('/get_city_procurement_settings?city_id=' + ids.city).expect(403);
   await post(reader, '/cancel_purchase_order', { id: ids.order, reason: 'Denied' }).expect(403);
   await post(reader, '/confirm_purchase_order', { id: ids.order, revision: 0 }).expect(403);
@@ -346,7 +387,7 @@ test('purchase item estimates use the product base units and leave line costs in
   assert.equal(saved.items[0].selling_unit_id.toString(), ids.pcs);
   assert.equal(saved.items[1].selling_conversion_factor, 1000);
   assert.equal(saved.items[3].purchase_conversion_factor, 1);
-  const edit = await owner.agent.get('/edit_purchase_order?id=' + id).expect(200);
+  const edit = await open_purchase_page(owner, '/edit_purchase_order', { id }).expect(200);
   assert.match(edit.text, /Expected Inventory Qty/);
   assert.match(edit.text, /js_expected_qty[^>]*value="30"/);
   assert.match(edit.text, /\/vendor\/select2\/js\/select2\.min\.js/);

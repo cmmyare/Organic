@@ -1,6 +1,6 @@
 <div class="modal fade" id="purchase_cancel_modal" tabindex="-1" aria-labelledby="purchase_cancel_title" aria-hidden="true">
   <div class="modal-dialog modal-dialog-centered">
-    <form class="modal-content js_ajax_form" data-url="/cancel_purchase_order">
+    <form class="modal-content js_ajax_form" data-url="/cancel_purchase_order" <% if (post_redirect) { %>data-post-redirect="<%= post_redirect %>"<% } %>>
       <div class="modal-header"><h2 class="modal-title fs-5" id="purchase_cancel_title">Cancel Purchase</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
       <div class="modal-body">
         <div class="form_alert alert alert-danger d-none" role="alert"></div>

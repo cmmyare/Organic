@@ -11,18 +11,21 @@ import { calculate_line_total_cents } from '../../shared/services/pricing.js';
 import { calculate_purchase_charges, parse_scaled_decimal } from '../../shared/services/procurement.js';
 import { business_time_to_utc, utc_to_business_input } from '../../shared/utils/business_time.js';
 
-const search_fields = { purchase_order_number: 'Order number', 'supplier_snapshot.name': 'Supplier name', 'items.sku': 'Item SKU' };
+const search_fields = { unique_id: 'Purchase ID', purchase_order_number: 'Order number', 'supplier_snapshot.name': 'Supplier name', 'items.sku': 'Item SKU' };
 
 export async function list_purchase_order(req, res) {
   const history = req.path === '/supplier_purchase_history';
-  const q = String(req.query.q || '').trim().slice(0, 100);
-  const search_by = Object.hasOwn(search_fields, req.query.search_by) ? req.query.search_by : '';
-  const status = valid_code(req.query.status, purchase_statuses) ? String(req.query.status) : '';
+  let input = req.query;
+  if (history) input = req.body ?? {};
+  const q = String(input.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, input.search_by) ? input.search_by : '';
+  const status = valid_code(input.status, purchase_statuses) ? String(input.status) : '';
   const filters = { q, search_by, status, city_id: '', supplier_id: '', warehouse_id: '', from_date: '', to_date: '' };
-  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
   const filter = {};
   for (const field of ['city_id', 'supplier_id', 'warehouse_id']) {
-    const value = String(req.query[field] || '');
+    const value = input[field];
+    if (typeof value !== 'string') continue;
     if (mongoose.isValidObjectId(value)) filter[field] = filters[field] = value;
   }
   const selected_supplier = history && filter.supplier_id ? await Supplier.findById(filter.supplier_id).select('name').lean() : null;
@@ -32,8 +35,8 @@ export async function list_purchase_order(req, res) {
     filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.status = Number(status);
-  const from = business_time_to_utc(String(req.query.from_date || '').slice(0, 10), 'UTC');
-  const to = business_time_to_utc(String(req.query.to_date || '').slice(0, 10), 'UTC');
+  const from = business_time_to_utc(String(input.from_date || '').slice(0, 10), 'UTC');
+  const to = business_time_to_utc(String(input.to_date || '').slice(0, 10), 'UTC');
   if (from || to) filter.purchase_date = {};
   if (from) {
     filter.purchase_date.$gte = from;
@@ -44,7 +47,7 @@ export async function list_purchase_order(req, res) {
     filters.to_date = to.toISOString().slice(0, 10);
   }
   const [orders, total, cities, suppliers, warehouses] = await Promise.all([
-    PurchaseOrder.find(filter).select('purchase_order_number city_name supplier_snapshot.name warehouse_name items.product_id purchase_date expected_delivery_date total_amount_cents status receipt_count created_by revision')
+    PurchaseOrder.find(filter).select('unique_id city_name supplier_snapshot.name warehouse_name items.product_id purchase_date expected_delivery_date total_amount_cents status receipt_count created_by revision')
       .populate('created_by', 'name').sort({ purchase_date: -1, _id: -1 }).skip((page - 1) * 20).limit(20).lean(),
     PurchaseOrder.countDocuments(filter),
     City.find().select('name_en').sort({ name_en: 1 }).lean(),
@@ -60,8 +63,10 @@ export async function list_purchase_order(req, res) {
 
 export async function purchase_order_form(req, res) {
   const editing = req.path === '/edit_purchase_order';
-  const id = String(req.query.id || '');
-  const order = editing && mongoose.isValidObjectId(id) ? await PurchaseOrder.findById(id).lean() : null;
+  let order = null;
+  if (editing && typeof req.body?.id === 'string' && mongoose.isValidObjectId(req.body.id)) {
+    order = await PurchaseOrder.findById(req.body.id).lean();
+  }
   if (editing && !order) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Purchase order not found.' });
   if (order && order.status !== 0) return res.status(409).render('pages/error', { title: 'Purchase order', status: 409, message: 'Only a draft can be edited.' });
   const [cities, products, units, reference_names] = await Promise.all([
@@ -79,8 +84,11 @@ export async function purchase_order_form(req, res) {
 }
 
 export async function purchase_order_details(req, res) {
-  const id = String(req.query.id || '');
-  const order = mongoose.isValidObjectId(id) ? await PurchaseOrder.findById(id).populate('created_by confirmed_by cancelled_by', 'name').lean() : null;
+  const id = req.body?.id;
+  let order;
+  if (typeof id === 'string' && mongoose.isValidObjectId(id)) {
+    order = await PurchaseOrder.findById(id).populate('created_by confirmed_by cancelled_by', 'name').lean();
+  }
   if (!order) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Purchase order not found.' });
   const confirming = req.path === '/confirm_purchase_order';
   if (confirming && order.status !== 0) return res.status(409).render('pages/error', { title: 'Purchase order', status: 409, message: 'Only a draft can be confirmed.' });
@@ -119,6 +127,7 @@ export async function city_procurement_settings(req, res) {
 export async function save_purchase_order(req, res) {
   const body = req.body || {};
   const confirming_saved = req.path === '/confirm_purchase_order';
+  if (confirming_saved && req.is('application/x-www-form-urlencoded')) return purchase_order_details(req, res);
   const creating = req.path === '/save_purchase_order';
   const confirming = confirming_saved || body.intent === 'confirm';
   const can_override = req.admin.type === 0 || res.locals.allowed_urls.has('/override_purchase_charges');
@@ -130,6 +139,14 @@ export async function save_purchase_order(req, res) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Choose a valid purchase order and action.' } });
   }
   const order_id = creating ? new mongoose.Types.ObjectId() : String(body.id);
+  const counters = mongoose.connection.db.collection('counters');
+  if (creating && !await counters.findOne({ _id: 'purchase_order' })) {
+    let sequence = 0;
+    for await (const order of PurchaseOrder.find({ unique_id: /^PU-[1-9][0-9]*$/ }).select('unique_id').lean().cursor()) {
+      sequence = Math.max(sequence, Number(order.unique_id.slice(3)));
+    }
+    await counters.updateOne({ _id: 'purchase_order' }, { $setOnInsert: { sequence } }, { upsert: true });
+  }
   const session = await mongoose.startSession();
   let failure;
   try {
@@ -306,8 +323,10 @@ export async function save_purchase_order(req, res) {
         values.supplier_snapshot = before.supplier_snapshot;
       }
       if (creating) {
-        const unique_id = order_id.toString().toUpperCase();
-        await PurchaseOrder.create([{ _id: order_id, unique_id, purchase_order_number: `PO-${unique_id}`,
+        const counter = await counters.findOneAndUpdate({ _id: 'purchase_order' }, { $inc: { sequence: 1 } }, { returnDocument: 'after', session });
+        if (!Number.isSafeInteger(counter?.sequence) || counter.sequence < 1) throw new Error('Invalid purchase order sequence');
+        const unique_id = 'PU-' + counter.sequence;
+        await PurchaseOrder.create([{ _id: order_id, unique_id, purchase_order_number: unique_id,
           ...values, created_by: req.admin._id }], { session });
       } else {
         const result = await PurchaseOrder.updateOne({ _id: order_id, status: 0, revision: body.revision },

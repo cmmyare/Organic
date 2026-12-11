@@ -15,6 +15,12 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-11 · Purchase IDs and navigation
+
+New orders use an independent `PU-N` counter in the purchase transaction. Edit and confirmation preserve the ID. Purchase details, edit, confirmation preview, and supplier purchase history open through CSRF-protected POST forms. The configured database preview found one legacy purchase eligible for `PU-1`. The migration was applied twice on a test database and left the configured purchase untouched.
+
+All 102 tests and lint passed. Chrome verified clean addresses through save, edit, confirmation, cancellation, and supplier history filtering and pagination.
+
 ## 2026-12-11 · Purchase Items table and estimates
 
 Add and Edit Purchase Order use a compact table with searchable products, unit labels, inline estimates and a separate item count and subtotal. The item schema snapshots the selling unit and stores optional per-unit and inventory estimates in base units. The server validates quantities and calculates costs independently. Existing orders retain their snapshots.

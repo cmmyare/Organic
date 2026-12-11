@@ -21,7 +21,8 @@
     "seed:master_data": "node scripts/seed/seed_master_data.js",
     "migrate:names": "node scripts/seed/migrate_bilingual_names.js",
     "city:backfill": "node scripts/seed/backfill_city_ids.js",
-    "storage:migrate": "node scripts/seed/migrate_storage.js"
+    "storage:migrate": "node scripts/seed/migrate_storage.js",
+    "purchase:migrate_ids": "node scripts/seed/migrate_purchase_ids.js"
   },
   "nodemonConfig": {
     "signal": "SIGTERM",

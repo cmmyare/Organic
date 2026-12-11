@@ -1,4 +1,5 @@
 <%- include('../partials/layout_start') %>
+<% const can_view_history = details && (admin.type === 0 || allowed_urls.has('/supplier_purchase_history')); %>
 <div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/supplier_list">Back to list</a></div>
 <form class="origin-panel <%= details ? '' : 'js_ajax_form' %>" data-url="<%= supplier ? '/update_supplier_details' : '/save_supplier_details' %>" data-redirect="/supplier_list">
   <div class="form_alert alert alert-danger d-none" role="alert"></div>
@@ -37,7 +38,13 @@
     </div>
   </fieldset>
   <% if (!details) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/supplier_list">Cancel</a><button type="submit" class="btn btn-origin">Save Supplier</button></div><% } %>
-  <% if (details && (admin.type === 0 || allowed_urls.has('/supplier_purchase_history'))) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/supplier_purchase_history?supplier_id=<%= supplier._id %>">Purchase History</a></div><% } %>
+  <% if (can_view_history) { %><div class="origin-form-footer"><button class="btn btn-outline-secondary" type="submit" form="supplier_purchase_history_form">Purchase History</button></div><% } %>
 </form>
+<% if (can_view_history) { %>
+  <form id="supplier_purchase_history_form" method="post" action="/supplier_purchase_history" hidden>
+    <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+    <input type="hidden" name="supplier_id" value="<%= supplier._id %>">
+  </form>
+<% } %>
 <%- include('../partials/layout_end') %>
 

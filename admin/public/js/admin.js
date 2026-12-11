@@ -100,7 +100,9 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
 
   $.ajax({ url: $form.data('url'), method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' })
     .done(function () {
-      if ($form.data('redirect')) window.location.href = $form.data('redirect');
+      const post_form = document.getElementById($form.data('post-redirect'));
+      if (post_form) post_form.requestSubmit(post_form.querySelector('[name="page"][aria-current="page"]') ?? undefined);
+      else if ($form.data('redirect')) window.location.href = $form.data('redirect');
       else window.location.reload();
     })
     .fail(function (xhr) {
@@ -316,7 +318,7 @@ $(function () {
   var $warehouse = $('#warehouse_id');
   var $supplier = $('#supplier_id');
   var $charges = $('#purchase_charges');
-  var $submit = $form.find('[type="submit"]');
+  var $submit = $form.find('button[type="submit"][value]');
   var $alert = $form.find('.form_alert');
   var $reload = $('.js_reload_charges');
   var $review = $('.js_review_charges');
@@ -549,9 +551,9 @@ $(function () {
   $form.on('click', '.js_leave_purchase', function (event) {
     if (!document.referrer) return;
     var previous = new URL(document.referrer);
-    if (previous.origin === window.location.origin && ['/purchase_order_list', '/purchase_order_details', '/supplier_purchase_history'].includes(previous.pathname)) {
+    if (previous.origin === window.location.origin && ['/purchase_order_list', '/supplier_purchase_history'].includes(previous.pathname)) {
       event.preventDefault();
-      window.location.href = previous.href;
+      window.history.back();
     }
   });
   $city.on('change', function () { load_settings(false); });
@@ -617,7 +619,11 @@ $(function () {
     $city.prop('disabled', true);
     $.ajax({ url: $form.data('url'), method: 'POST', contentType: 'application/json', dataType: 'json', data: JSON.stringify(data) })
       .done(function (response) {
-        window.location.href = $form.data('can-view') ? '/purchase_order_details?id=' + response.data.id : $form.data('list-url');
+        const post_form = document.getElementById('purchase_details_navigation');
+        if (post_form) {
+          post_form.elements.namedItem('id').value = response.data.id;
+          post_form.submit();
+        } else window.location.href = $form.data('list-url');
       })
       .fail(function (xhr) {
         var error = xhr.responseJSON?.error;

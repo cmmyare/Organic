@@ -37,7 +37,7 @@ const applied_charge_schema = new mongoose.Schema({
 }, { _id: false });
 
 const purchase_order_schema = new mongoose.Schema({
-  unique_id: { type: String, required: true, unique: true },
+  unique_id: { type: String, required: true, unique: true, immutable: true },
   purchase_order_number: { type: String, required: true, unique: true },
   city_id: { type: object_id, ref: 'city', required: true },
   supplier_id: { type: object_id, ref: 'supplier', required: true },

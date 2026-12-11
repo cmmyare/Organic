@@ -27,7 +27,11 @@
             <ul class="dropdown-menu dropdown-menu-end">
               <% if (can('/supplier_details')) { %><li><a class="dropdown-item" href="/supplier_details?id=<%= row._id %>">View Details</a></li><% } %>
               <% if (can('/edit_supplier')) { %><li><a class="dropdown-item" href="/edit_supplier?id=<%= row._id %>">Edit</a></li><% } %>
-              <% if (can('/supplier_purchase_history')) { %><li><a class="dropdown-item" href="/supplier_purchase_history?supplier_id=<%= row._id %>">Purchase History</a></li><% } %>
+              <% if (can('/supplier_purchase_history')) { %><li><form method="post" action="/supplier_purchase_history">
+                <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+                <input type="hidden" name="supplier_id" value="<%= row._id %>">
+                <button type="submit" class="dropdown-item">Purchase History</button>
+              </form></li><% } %>
               <% if (can('/edit_supplier')) { %><li><button type="button" class="dropdown-item js_post_action" data-url="/update_supplier_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= !row.is_active %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li><% } %>
             </ul>
           </div>

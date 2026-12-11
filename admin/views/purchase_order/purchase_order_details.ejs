@@ -2,7 +2,7 @@
 <% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
 <div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/purchase_order_list">Back to list</a></div>
 <section class="origin-panel mb-3">
-  <h2 class="h5"><%= order.purchase_order_number %></h2>
+  <h2 class="h5"><%= order.unique_id %></h2>
   <dl class="row mb-0">
     <% for (const [label, value] of [
       ['Status', purchase_statuses[order.status]], ['City', order.city_name], ['Warehouse', order.warehouse_name],
@@ -56,20 +56,38 @@
   </ul></section>
 <% } %>
 <div class="origin-form-footer">
-  <% if (order.status === 0 && can('/edit_purchase_order')) { %><a class="btn btn-outline-secondary" href="/edit_purchase_order?id=<%= order._id %>">Edit Draft</a><% } %>
+  <% if (order.status === 0 && can('/edit_purchase_order')) { %>
+    <form method="post" action="/edit_purchase_order">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+      <input type="hidden" name="id" value="<%= order._id %>">
+      <button type="submit" class="btn btn-outline-secondary">Edit Draft</button>
+    </form>
+  <% } %>
   <% if (confirming && review_required) { %>
     <p class="text-danger mb-0">City settings changed. Open the draft, review its charges, and save it before confirming.</p>
   <% } else if (confirming) { %>
-    <form class="js_ajax_form" data-url="/confirm_purchase_order" data-redirect="<%= can('/purchase_order_details') ? '/purchase_order_details?id=' + order._id : can('/purchase_order_list') ? '/purchase_order_list' : '/dashboard' %>">
+    <form class="js_ajax_form" data-url="/confirm_purchase_order" data-redirect="<%= can('/purchase_order_list') ? '/purchase_order_list' : '/dashboard' %>" <% if (can('/purchase_order_details')) { %>data-post-redirect="purchase_details_navigation"<% } %>>
       <div class="form_alert alert alert-danger d-none" role="alert"></div>
       <input type="hidden" name="id" value="<%= order._id %>"><input type="hidden" name="revision" data-number="true" value="<%= order.revision %>">
       <button class="btn btn-origin" type="submit">Confirm Purchase</button>
     </form>
-  <% } else if (order.status === 0 && can('/confirm_purchase_order')) { %><a class="btn btn-origin" href="/confirm_purchase_order?id=<%= order._id %>">Confirm Purchase</a><% } %>
+  <% } else if (order.status === 0 && can('/confirm_purchase_order')) { %>
+    <form method="post" action="/confirm_purchase_order">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+      <input type="hidden" name="id" value="<%= order._id %>">
+      <button type="submit" class="btn btn-origin">Confirm Purchase</button>
+    </form>
+  <% } %>
   <% if (!confirming && (order.status === 0 || order.status === 1) && order.receipt_count === 0 && can('/cancel_purchase_order')) { %>
-    <button type="button" class="btn btn-outline-danger js_cancel_purchase" data-id="<%= order._id %>" data-revision="<%= order.revision %>" data-number="<%= order.purchase_order_number %>">Cancel Purchase</button>
+    <button type="button" class="btn btn-outline-danger js_cancel_purchase" data-id="<%= order._id %>" data-revision="<%= order.revision %>" data-number="<%= order.unique_id %>">Cancel Purchase</button>
   <% } %>
 </div>
-<% if (can('/cancel_purchase_order')) { %><%- include('cancel_modal') %><% } %>
+<% if (can('/purchase_order_details')) { %>
+  <form id="purchase_details_navigation" method="post" action="/purchase_order_details" hidden>
+    <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+    <input type="hidden" name="id" value="<%= order._id %>">
+  </form>
+<% } %>
+<% if (!confirming && can('/cancel_purchase_order')) { %><%- include('cancel_modal', { post_redirect: 'purchase_details_navigation' }) %><% } %>
 <%- include('../partials/layout_end') %>
 
