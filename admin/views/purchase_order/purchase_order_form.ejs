@@ -1,7 +1,7 @@
 <%- include('../partials/layout_start') %>
 <% const can_view = admin.type === 0 || allowed_urls.has('/purchase_order_details'); const list_url = admin.type === 0 || allowed_urls.has('/purchase_order_list') ? '/purchase_order_list' : '/dashboard'; %>
 <div class="origin-form-header"><h1><%= title %></h1></div>
-<form id="purchase_form" data-url="<%= order ? '/update_purchase_order' : '/save_purchase_order' %>" data-draft-id="<%= order?._id || '' %>" data-draft-revision="<%= order?.revision ?? '' %>" data-config-revision="<%= order?.procurement_revision ?? '' %>" data-list-url="<%= list_url %>" data-can-view="<%= can_view %>">
+<form id="purchase_form" data-url="<%= order ? '/update_purchase_order' : '/save_purchase_order' %>" data-draft-id="<%= order?._id || '' %>" data-draft-revision="<%= order?.revision ?? '' %>" data-config-revision="<%= order?.procurement_revision ?? '' %>" data-currency="<%= order?.currency ?? '' %>" data-list-url="<%= list_url %>" data-can-view="<%= can_view %>">
   <div class="form_alert alert alert-danger d-none" role="alert"></div>
   <div class="origin-panel mb-3">
     <div class="row g-3">
@@ -31,11 +31,17 @@
     <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
       <h2 class="h5 mb-0">Purchase Items</h2><button type="button" class="btn btn-origin btn-sm js_add_purchase_item">+ Add Item</button>
     </div>
-    <div class="table-responsive"><table class="table table-sm origin-table align-middle">
-      <thead><tr><th>Product</th><th>Selling Unit</th><th>Purchase Unit</th><th>Quantity</th><th>Unit Cost</th><th>Total</th><th>Action</th></tr></thead>
+    <div class="table-responsive"><table class="table table-sm origin-table origin-purchase-items align-middle">
+      <thead><tr><th scope="col">#</th><th scope="col">Product</th><th scope="col">Selling Unit</th><th scope="col">Purchase Unit</th>
+        <th scope="col">Purchase Qty</th><th scope="col">Expected Qty per Unit</th><th scope="col">Expected Inventory Qty</th>
+        <th scope="col">Unit Cost</th><th scope="col">Line Total</th><th scope="col">Action</th></tr></thead>
       <tbody id="purchase_items"><% for (const item of order?.items || [null]) { %><%- include('item_row', { item }) %><% } %></tbody>
     </table></div>
     <template id="purchase_item_template"><%- include('item_row', { item: null }) %></template>
+    <dl class="origin-purchase-item-summary d-flex flex-wrap justify-content-between gap-3 mb-0 mt-2 px-3 py-2 rounded">
+      <div class="d-flex align-items-baseline gap-2"><dt class="fw-normal">Total purchase items</dt><dd class="mb-0 fw-semibold" id="purchase_item_count">0</dd></div>
+      <div class="d-flex align-items-baseline gap-2"><dt class="fw-normal">Total purchase subtotal</dt><dd class="mb-0 fw-semibold origin-status-ok" id="purchase_item_subtotal">$0.00</dd></div>
+    </dl>
   </section>
   <div class="row g-3">
     <div class="col-lg-8"><section class="origin-panel h-100">

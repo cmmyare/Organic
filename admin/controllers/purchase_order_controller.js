@@ -67,13 +67,13 @@ export async function purchase_order_form(req, res) {
   const [cities, products, units, reference_names] = await Promise.all([
     City.find({ $or: [{ is_active: true }, { _id: { $in: order ? [order.city_id] : [] } }] }).select('name_en timezone is_active').sort({ name_en: 1 }).lean(),
     Product.find({ $or: [{ is_active: true }, { _id: { $in: order?.items.map((item) => item.product_id) || [] } }] }).select('name_en sku selling_unit_id is_active')
-      .populate('selling_unit_id', 'code').sort({ name_en: 1 }).lean(),
-    Unit.find({ $or: [{ is_active: true }, { _id: { $in: order?.items.map((item) => item.purchase_unit_id) || [] } }] }).select('code unit_type conversion_factor is_active').sort({ code: 1 }).lean(),
+      .populate('selling_unit_id', 'code unit_type base_unit conversion_factor').sort({ name_en: 1 }).lean(),
+    Unit.find({ $or: [{ is_active: true }, { _id: { $in: order?.items.map((item) => item.purchase_unit_id) || [] } }] }).select('code unit_type base_unit conversion_factor is_active').sort({ code: 1 }).lean(),
     order ? Promise.all([Supplier.findById(order.supplier_id).select('name').lean(), Warehouse.findById(order.warehouse_id).select('name').lean()]) : [],
   ]);
   const can_confirm = req.admin.type === 0 || res.locals.allowed_urls.has('/confirm_purchase_order');
   return res.render('purchase_order/purchase_order_form', {
-    title: editing ? 'Edit Purchase Order' : 'Create Purchase Order', active_url: '/purchase_order_list', order, cities, products, units, reference_names, can_confirm,
+    title: editing ? 'Edit Purchase Order' : 'Create Purchase Order', active_url: '/purchase_order_list', order, cities, products, units, reference_names, can_confirm, use_select2: true,
     today: utc_to_business_input(new Date(), req.app.locals.timezone).slice(0, 10),
   });
 }
@@ -144,6 +144,7 @@ export async function save_purchase_order(req, res) {
         notes: before.notes, items: before.items.map((item) => ({
           product_id: String(item.product_id), purchase_unit_id: String(item.purchase_unit_id),
           quantity: item.ordered_quantity, unit_cost_cents: item.unit_cost_cents,
+          expected_qty_per_purchase_unit_base: item.expected_qty_per_purchase_unit_base,
         })),
         charges: before.charges.filter((charge) => charge.entered_value !== undefined).map((charge) => ({ charge_id: String(charge.charge_id), value: charge.entered_value })),
         procurement_revision: before.procurement_revision,
@@ -178,9 +179,9 @@ export async function save_purchase_order(req, res) {
         typeof value !== 'string' || !mongoose.isValidObjectId(value)))) return { message: 'Select valid products and purchase units.' };
 
       const product_rows = await Product.find({ _id: { $in: input.items.map((item) => item.product_id) }, is_active: true })
-        .select('name_en sku selling_unit_id').populate('selling_unit_id', 'code').session(session).lean();
+        .select('name_en sku selling_unit_id').populate('selling_unit_id', 'code unit_type base_unit conversion_factor').session(session).lean();
       const unit_rows = await Unit.find({ _id: { $in: input.items.map((item) => item.purchase_unit_id) }, is_active: true })
-        .select('code unit_type conversion_factor').session(session).lean();
+        .select('code unit_type base_unit conversion_factor').session(session).lean();
       const products = new Map(product_rows.map((row) => [String(row._id), row]));
       const units = new Map(unit_rows.map((row) => [String(row._id), row]));
       const items = [];
@@ -190,19 +191,59 @@ export async function save_purchase_order(req, res) {
         const product = products.get(row.product_id.toLowerCase());
         const unit = units.get(row.purchase_unit_id.toLowerCase());
         if (!product || !unit) return { message: `Item ${index + 1} requires an active product and purchase unit.` };
+        const selling_unit = product.selling_unit_id;
+        if (!selling_unit) return { message: `Item ${index + 1} needs a configured selling unit.` };
         const key = `${product._id}/${unit._id}`;
         if (seen.has(key)) return { message: `Item ${index + 1} repeats a product and purchase-unit combination.` };
         seen.add(key);
         const ordered_quantity = typeof row.quantity === 'string' || typeof row.quantity === 'number' ? String(row.quantity).trim() : '';
         const weighted = unit.unit_type === 'WEIGHT';
-        const ordered_quantity_base = parse_scaled_decimal(ordered_quantity, weighted ? unit.conversion_factor : 1, 9);
+        let purchase_factor = unit.conversion_factor;
+        if (confirming_saved && !weighted && !before.items[index].selling_unit_id) purchase_factor = 1;
+        const ordered_quantity_base = parse_scaled_decimal(ordered_quantity, purchase_factor, 9);
         const unit_cost_cents = confirming_saved ? row.unit_cost_cents : parse_scaled_decimal(row.unit_cost, 100);
         if (!ordered_quantity_base || (!weighted && !/^\d+$/.test(ordered_quantity)) || !Number.isSafeInteger(unit_cost_cents) || unit_cost_cents < 0) {
           return { message: `Check item ${index + 1}. Count quantities must be whole. Weight must convert to whole grams. Enter a valid cost.` };
         }
+        const selling_weight = selling_unit.unit_type === 'WEIGHT';
+        const same_unit = selling_unit._id.equals(unit._id);
+        const compatible_weight = weighted && selling_weight && unit.base_unit === selling_unit.base_unit;
+        let expected_qty_per_purchase_unit_base;
+        let expected_inventory_qty_base;
+        let estimate_numerator;
+        if (compatible_weight) {
+          expected_inventory_qty_base = ordered_quantity_base;
+        } else if (same_unit) {
+          estimate_numerator = BigInt(ordered_quantity_base) * BigInt(selling_unit.conversion_factor);
+        } else {
+          if (confirming_saved) {
+            expected_qty_per_purchase_unit_base = row.expected_qty_per_purchase_unit_base ?? undefined;
+          } else {
+            let entered = row.expected_qty_per_purchase_unit;
+            if (typeof entered === 'string') entered = entered.trim();
+            if (entered !== undefined && entered !== null && entered !== '') {
+              expected_qty_per_purchase_unit_base = parse_scaled_decimal(entered, selling_unit.conversion_factor, 9);
+              if (!expected_qty_per_purchase_unit_base || (!selling_weight && !/^\d+$/.test(entered))) {
+                return { message: `Item ${index + 1} needs a positive expected quantity in valid selling-unit increments.` };
+              }
+            }
+          }
+          if (expected_qty_per_purchase_unit_base !== undefined) {
+            estimate_numerator = BigInt(ordered_quantity_base) * BigInt(expected_qty_per_purchase_unit_base);
+          }
+        }
+        if (estimate_numerator !== undefined) {
+          const divisor = BigInt(purchase_factor);
+          const estimate = estimate_numerator / divisor;
+          if (estimate_numerator % divisor !== 0n || estimate > BigInt(Number.MAX_SAFE_INTEGER)) {
+            return { message: `Item ${index + 1} expected inventory must fit in whole base units.` };
+          }
+          expected_inventory_qty_base = Number(estimate);
+        }
+
         let line_total_cents;
         try {
-          line_total_cents = calculate_line_total_cents(ordered_quantity_base, unit_cost_cents, weighted ? unit.conversion_factor : 1);
+          line_total_cents = calculate_line_total_cents(ordered_quantity_base, unit_cost_cents, purchase_factor);
           subtotal_cents += line_total_cents;
           if (!Number.isSafeInteger(subtotal_cents)) throw new RangeError('Subtotal exceeds safe cents');
         } catch (error) {
@@ -215,11 +256,18 @@ export async function save_purchase_order(req, res) {
               saved.purchase_unit_code !== unit.code || saved.ordered_quantity_base !== ordered_quantity_base) {
             return { status: 409, code: 'ITEM_CHANGED', message: 'A purchase unit changed. Review and save the draft again.' };
           }
+          if (saved.selling_unit_id && (!selling_unit._id.equals(saved.selling_unit_id) ||
+              saved.selling_unit_code !== selling_unit.code || saved.selling_conversion_factor !== selling_unit.conversion_factor ||
+              saved.expected_inventory_qty_base !== expected_inventory_qty_base)) {
+            return { status: 409, code: 'ITEM_CHANGED', message: 'A selling unit or expected quantity changed. Review and save the draft again.' };
+          }
         }
         items.push({
-          product_id: product._id, product_name: product.name_en, sku: product.sku, selling_unit_code: product.selling_unit_id?.code,
+          product_id: product._id, product_name: product.name_en, sku: product.sku,
+          selling_unit_id: selling_unit._id, selling_unit_code: selling_unit.code, selling_conversion_factor: selling_unit.conversion_factor,
           purchase_unit_id: unit._id, purchase_unit_code: unit.code, purchase_unit_type: unit.unit_type,
-          purchase_conversion_factor: unit.conversion_factor, ordered_quantity, ordered_quantity_base, unit_cost_cents, line_total_cents,
+          purchase_conversion_factor: unit.conversion_factor, ordered_quantity, ordered_quantity_base,
+          expected_qty_per_purchase_unit_base, expected_inventory_qty_base, unit_cost_cents, line_total_cents,
         });
       }
       const configs = city.procurement_settings.filter((row) => row.is_active).sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name));

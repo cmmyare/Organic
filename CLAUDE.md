@@ -64,7 +64,7 @@ required. Develop progressively according to the approved daily work plan.**
   resets to page 1. Server-side filtering and pagination (20 per page). No large headings or decorative cards.
   Add/edit/detail pages are separate pages registered as hidden "additional" menus. Hide actions the admin is not
   granted (`allowed_urls`), but the server is the authority.
-- For form fields that select multiple database records, render a native multiple select with `js_record_multiselect` and pass `record_multiselect: true` to the view. Use record IDs as option values. The shared Select2 setup handles search, removable selections and both admin themes.
+- For form fields that select multiple database records, render a native multiple select with `js_record_multiselect` and pass `use_select2: true` to the view. Use record IDs as option values. The shared Select2 setup handles search, removable selections and both admin themes.
 - Admin theme (founder, 2026-12-08): navy/white/green operational palette as CSS variables in `public/css/origin.css`
   (navy #0B2863, action green #198754, page #F3F6FC, table head #EDF1F7, border #DEE2E6, icons #8DA0BF, text
   #344054, active #EAF2FF) with a `[data-bs-theme="dark"]` override. The forest/leaf ORIGIN brand tokens
@@ -86,6 +86,7 @@ required. Develop progressively according to the approved daily work plan.**
   price ÷ conversion_factor, rounded once, half up). Resolve prices with the selected city. Display missing prices as Not Set. Future orders must snapshot prices.
 - Procurement charge operations store `0` for Add and `1` for Deduct. Methods use `0` Manual, `1` Fixed, `2` Percentage. Supplier types and purchase statuses also store integer codes from `shared/constants/procurement.js`. Admin forms display names.
 - Procurement defaults live in each city. The server validates the configuration revision and applies dynamic charges in integer cents or basis points. Percentages use the item subtotal and round half up. Required manual amounts need an explicit entry. Fixed and percentage overrides require city permission and the corresponding admin menu grant. Confirmed amounts remain historical. Drafts require review after settings changes.
+- Purchase item estimates use the product’s base units. Identical units and compatible weight units convert automatically. Other purchases can include an optional quantity per purchase unit. Estimates do not affect item costs or stock, and the items summary counts lines without adding unlike quantities.
 - Purchase confirmation and cancellation are revision-checked and transactional with the activity log. Future receipt posting must update the purchase status and increment `receipt_count` in the same transaction as the receipt. Purchases have no stock or selling-price side effects.
 - New filenames, DB fields and JS functions use `snake_case`.
 - Money in integer cents; quantities in integer base units (grams or pieces). Never floats for money.

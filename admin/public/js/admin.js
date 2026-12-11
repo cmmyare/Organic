@@ -328,6 +328,11 @@ $(function () {
   var previous_inputs = new Map();
   var stale_revision = null;
   var charge_methods = ['manual', 'fixed', 'percentage'];
+  let purchase_currency = $form.attr('data-currency');
+  const product_select_options = {
+    width: '100%', selectionCssClass: 'origin-purchase-product', dropdownCssClass: 'origin-record-dropdown',
+  };
+  if ($.fn.select2) $form.find('.js_purchase_product').select2(product_select_options);
 
   function scaled(value, factor, max_decimals) {
     var parts = /^(\d{1,16})(?:\.(\d{1,9}))?$/.exec(String(value).trim());
@@ -349,24 +354,77 @@ $(function () {
   }
 
   function calculate_preview() {
-    var subtotal = 0n;
-    $('#purchase_items .js_purchase_item').each(function () {
-      var $row = $(this);
-      var $product = $row.find('.js_purchase_product option:selected');
-      var $unit = $row.find('.js_purchase_unit option:selected');
-      $row.find('.js_selling_unit').text($product.data('selling-unit') || '—');
-      var weighted = $unit.data('weight') === true;
-      var factor = BigInt(weighted ? $unit.data('factor') : 1);
-      var quantity = scaled($row.find('.js_purchase_qty').val(), factor, weighted ? 9 : 0);
-      var cost = scaled($row.find('.js_purchase_cost').val(), 100n, 2);
+    let subtotal = 0n;
+    let line_number = 0;
+    let item_count = 0;
+    for (const row of $('#purchase_items .js_purchase_item')) {
+      const $row = $(row);
+      const $product = $row.find('.js_purchase_product option:selected');
+      const $unit = $row.find('.js_purchase_unit option:selected');
+      const $expected = $row.find('.js_expected_qty');
+      const selling_code = $product.data('selling-unit');
+      const purchase_code = $unit.data('code');
+      const weighted = $unit.data('weight') === true;
+      const selling_weight = $product.data('selling-weight') === true;
+      const quantity_factor = BigInt($unit.data('factor') ?? 1);
+      const selling_factor = BigInt($product.data('selling-factor') ?? 1);
+      let purchase_decimals = 0;
+      if (weighted) purchase_decimals = 9;
+
+      $row.find('.js_item_number').text(++line_number);
+      if ($product.val()) item_count += 1;
+      $row.find('.js_selling_unit').text(selling_code ?? '—');
+      $row.find('.js_purchase_qty_unit').text(purchase_code ?? '—');
+      let cost_unit = purchase_code ?? '—';
+      if (purchase_code && purchase_currency) cost_unit = purchase_currency + ' / ' + purchase_code;
+      $row.find('.js_purchase_cost_unit').text(cost_unit);
+
+      const units_selected = Boolean(selling_code && purchase_code);
+      const same_unit = units_selected && $product.data('selling-id') === $unit.val();
+      const compatible_weight = units_selected && weighted && selling_weight && $product.data('selling-base') === $unit.data('base');
+      const manual_estimate = units_selected && !same_unit && !compatible_weight;
+      $expected.prop('disabled', !manual_estimate).attr('placeholder', '—');
+      if (manual_estimate) $expected.attr({ placeholder: 'Optional', 'aria-label': 'Expected ' + selling_code + ' per ' + purchase_code });
+      $row.find('.js_expected_qty_unit').text(selling_code ?? '').toggle(manual_estimate);
+      const quantity = scaled($row.find('.js_purchase_qty').val(), quantity_factor, purchase_decimals);
+
+      let expected_label = '—';
+      let expected_base;
+      if (manual_estimate && !$expected.val().trim()) expected_label = 'Not Set';
+      if (quantity && units_selected) {
+        if (compatible_weight || same_unit) {
+          expected_base = quantity;
+        } else if (manual_estimate) {
+          let selling_decimals = 0;
+          if (selling_weight) selling_decimals = 9;
+          const expected_per_unit_base = scaled($expected.val(), selling_factor, selling_decimals);
+          if (expected_per_unit_base) {
+            const estimate_numerator = quantity * expected_per_unit_base;
+            if (estimate_numerator % quantity_factor === 0n) expected_base = estimate_numerator / quantity_factor;
+          }
+        }
+      }
+      if (expected_base !== undefined && expected_base <= BigInt(Number.MAX_SAFE_INTEGER)) {
+        const scale = 1_000_000_000n;
+        const scaled_total = (expected_base * scale * 2n + selling_factor) / (selling_factor * 2n);
+        const fraction = String(scaled_total % scale).padStart(9, '0').replace(/0+$/, '');
+        expected_label = String(scaled_total / scale);
+        if (fraction) expected_label += '.' + fraction;
+        expected_label += ' ' + selling_code;
+      }
+      $row.find('.js_expected_inventory').text(expected_label);
+
+      const cost = scaled($row.find('.js_purchase_cost').val(), 100n, 2);
       if (!$product.val() || !$unit.val() || !quantity || cost === null) {
         $row.find('.js_line_total').text('—');
-        return;
+        continue;
       }
-      var line = (quantity * cost * 2n + factor) / (factor * 2n);
+      const line = (quantity * cost * 2n + quantity_factor) / (quantity_factor * 2n);
       subtotal += line;
       $row.find('.js_line_total').text(money(line));
-    });
+    }
+    $('#purchase_item_count').text(item_count);
+    $('#purchase_item_subtotal').text(money(subtotal));
 
     var additions = 0n;
     var deductions = 0n;
@@ -404,6 +462,7 @@ $(function () {
       stale_revision = null;
     }
     city_revision = null;
+    purchase_currency = '';
     definitions = [];
     $charges.empty();
     $review.addClass('d-none');
@@ -421,6 +480,7 @@ $(function () {
         var changed = (draft_id && city_id === original_city && original_revision !== data.revision) ||
           (stale_revision !== null && stale_revision !== data.revision);
         city_revision = data.revision;
+        purchase_currency = data.currency;
         definitions = data.charges;
         $review.toggleClass('d-none', !changed);
         if (changed) $old_charges.prop('open', true);
@@ -502,11 +562,24 @@ $(function () {
   $form.on('click', '.js_add_purchase_item', function () {
     if ($('#purchase_items .js_purchase_item').length >= 100) return;
     $('#purchase_items').append(document.getElementById('purchase_item_template').content.cloneNode(true));
-    $('#purchase_items .js_purchase_item').last().find('select').first().trigger('focus');
-  }).on('click', '.js_remove_item', function () {
-    $(this).closest('tr').remove();
+    const $product = $('#purchase_items .js_purchase_item').last().find('.js_purchase_product');
+    if ($.fn.select2) {
+      $product.select2(product_select_options);
+      $product.next('.select2').find('.select2-selection').trigger('focus');
+    } else {
+      $product.trigger('focus');
+    }
     calculate_preview();
-  }).on('change input', '#purchase_items input, #purchase_items select, #purchase_charges input', calculate_preview);
+  }).on('click', '.js_remove_item', function () {
+    const $row = $(this).closest('tr');
+    const $product = $row.find('.js_purchase_product');
+    if ($product.hasClass('select2-hidden-accessible')) $product.select2('destroy');
+    $row.remove();
+    calculate_preview();
+  }).on('change', '.js_purchase_product, .js_purchase_unit', function () {
+    $(this).closest('tr').find('.js_purchase_qty, .js_expected_qty, .js_purchase_cost').val('');
+    calculate_preview();
+  }).on('change input', '#purchase_items input, #purchase_charges input', calculate_preview);
 
   $form.on('submit', function (event) {
     event.preventDefault();
@@ -519,11 +592,15 @@ $(function () {
       data.id = draft_id;
       data.revision = $form.data('draft-revision');
     }
-    data.items = $('#purchase_items .js_purchase_item').map(function () {
-      var $row = $(this);
-      return { product_id: $row.find('.js_purchase_product').val(), purchase_unit_id: $row.find('.js_purchase_unit').val(),
+    data.items = [];
+    for (const row of $('#purchase_items .js_purchase_item')) {
+      const $row = $(row);
+      const $expected = $row.find('.js_expected_qty');
+      const item = { product_id: $row.find('.js_purchase_product').val(), purchase_unit_id: $row.find('.js_purchase_unit').val(),
         quantity: $row.find('.js_purchase_qty').val(), unit_cost: $row.find('.js_purchase_cost').val() };
-    }).get();
+      if (!$expected.prop('disabled')) item.expected_qty_per_purchase_unit = $expected.val();
+      data.items.push(item);
+    }
     data.charges = [];
     for (var input of $charges.find('input[data-editable="true"]')) {
       if (!input.value.trim()) continue;

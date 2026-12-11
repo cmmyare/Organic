@@ -103,6 +103,8 @@ before(async () => {
   ids.kg = String((await Unit.findOne({ code: 'KG' }))._id);
   ids.pcs = String((await Unit.findOne({ code: 'PCS' }))._id);
   ids.box = String((await Unit.create({ name_en: 'Box', name_so: 'Sanduuq', code: 'BOX', unit_type: 'COUNT', base_unit: 'piece', conversion_factor: 1 }))._id);
+  ids.sack = String((await Unit.create({ name_en: 'Sack', name_so: 'Jooni', code: 'SACK', unit_type: 'COUNT', base_unit: 'piece', conversion_factor: 1 }))._id);
+  ids.gram = String((await Unit.create({ name_en: 'Gram', name_so: 'Garaam', code: 'G', unit_type: 'WEIGHT', base_unit: 'gram', conversion_factor: 1 }))._id);
   for (const [name_en, name_so, selling_unit_id] of [['Mango', 'Cambe', ids.pcs], ['Potato', 'Baradho', ids.kg], ['Onion', 'Basal', ids.kg]]) {
     const product = await Product.create({ name_en, name_so, sku: 'PO-' + name_en.toUpperCase(), category_id: category._id,
       selling_unit_id, minimum_qty_base: selling_unit_id === ids.kg ? 1000 : 1, increment_qty_base: selling_unit_id === ids.kg ? 1000 : 1 });
@@ -321,6 +323,76 @@ test('supplier city multiselect validates selections and preserves existing city
   await post(owner, '/update_city_status', { id: ids.other_city, is_active: true }).expect(200);
   await post(owner, '/update_supplier_details', { ...fields, id: supplier_id, city_ids: [ids.city] }).expect(200);
   assert.deepEqual((await Supplier.findById(supplier_id).lean()).city_ids.map(String), [ids.city]);
+});
+
+test('purchase item estimates use the product base units and leave line costs independent', async () => {
+  const items = [
+    { product_id: ids.mango, purchase_unit_id: ids.box, quantity: '5', expected_qty_per_purchase_unit: '30', unit_cost: '15', expected_inventory_qty_base: 1, line_total_cents: 1 },
+    { product_id: ids.potato, purchase_unit_id: ids.sack, quantity: '4', expected_qty_per_purchase_unit: '25', unit_cost: '15' },
+    { product_id: ids.potato, purchase_unit_id: ids.kg, quantity: '100', unit_cost: '0.50' },
+    { product_id: ids.onion, purchase_unit_id: ids.gram, quantity: '1500', unit_cost: '0.01' },
+    { product_id: ids.mango, purchase_unit_id: ids.pcs, quantity: '2', expected_qty_per_purchase_unit: '999', unit_cost: '1' },
+    { product_id: ids.onion, purchase_unit_id: ids.box, quantity: '1', unit_cost: '5' },
+  ];
+  const draft = await purchase_input({ items });
+  const created = await post(owner, '/save_purchase_order', draft).expect(201);
+  const id = created.body.data.id;
+  const saved = await PurchaseOrder.findById(id).lean();
+  assert.deepEqual(saved.items.map((item) => item.expected_qty_per_purchase_unit_base), [30, 25000, undefined, undefined, undefined, undefined]);
+  assert.deepEqual(saved.items.map((item) => item.expected_inventory_qty_base), [150, 100000, 100000, 1500, 2, undefined]);
+  assert.deepEqual(saved.items.map((item) => item.ordered_quantity_base), [5, 4, 100000, 1500, 2, 1]);
+  assert.deepEqual(saved.items.map((item) => item.line_total_cents), [7500, 6000, 5000, 1500, 200, 500]);
+  assert.equal(saved.subtotal_cents, 20700);
+  assert.equal(saved.items[0].selling_unit_id.toString(), ids.pcs);
+  assert.equal(saved.items[1].selling_conversion_factor, 1000);
+  assert.equal(saved.items[3].purchase_conversion_factor, 1);
+  const edit = await owner.agent.get('/edit_purchase_order?id=' + id).expect(200);
+  assert.match(edit.text, /Expected Inventory Qty/);
+  assert.match(edit.text, /js_expected_qty[^>]*value="30"/);
+  assert.match(edit.text, /\/vendor\/select2\/js\/select2\.min\.js/);
+  const changed_items = [{ ...items[0], expected_qty_per_purchase_unit: '32' }, ...items.slice(1)];
+  await post(owner, '/update_purchase_order', { ...draft, id, revision: saved.revision, items: changed_items }).expect(200);
+  const updated = await PurchaseOrder.findById(id).lean();
+  assert.equal(updated.items[0].expected_inventory_qty_base, 160);
+  assert.equal(updated.subtotal_cents, saved.subtotal_cents);
+  await post(owner, '/confirm_purchase_order', { id, revision: updated.revision }).expect(200);
+  assert.deepEqual((await PurchaseOrder.findById(id).lean()).items, updated.items);
+});
+
+test('purchase quantity uses its configured base conversion without assigning a package inventory estimate', async () => {
+  const crate = await Unit.create({ name_en: 'Crate', name_so: 'Qafis', code: 'CRATE', unit_type: 'COUNT', base_unit: 'piece', conversion_factor: 12 });
+  const draft = await purchase_input({ items: [{ product_id: ids.mango, purchase_unit_id: crate._id, quantity: '2', unit_cost: '15' }] });
+  const created = await post(owner, '/save_purchase_order', draft).expect(201);
+  const id = created.body.data.id;
+  const saved = await PurchaseOrder.findById(id).lean();
+  assert.equal(saved.items[0].ordered_quantity_base, 24);
+  assert.equal(saved.items[0].line_total_cents, 3000);
+  assert.equal(saved.items[0].expected_inventory_qty_base, undefined);
+
+  await PurchaseOrder.collection.updateOne({ _id: saved._id }, {
+    $set: { 'items.0.ordered_quantity_base': 2 },
+    $unset: { 'items.0.selling_unit_id': '', 'items.0.selling_conversion_factor': '' },
+  });
+  await post(owner, '/confirm_purchase_order', { id, revision: saved.revision }).expect(200);
+  const historical = await PurchaseOrder.findById(id).lean();
+  assert.equal(historical.items[0].ordered_quantity_base, 2);
+  assert.equal(historical.items[0].line_total_cents, 3000);
+});
+
+test('purchase estimates reject fractions of base units and unsafe totals', async () => {
+  const item = { product_id: ids.mango, purchase_unit_id: ids.box, quantity: '5', unit_cost: '15' };
+  const draft = await purchase_input();
+  for (const invalid of [
+    { ...item, expected_qty_per_purchase_unit: '-1' },
+    { ...item, expected_qty_per_purchase_unit: '1.5' },
+    { ...item, expected_qty_per_purchase_unit: ['30'] },
+    { ...item, quantity: '9007199254740991', expected_qty_per_purchase_unit: '2', unit_cost: '0' },
+    { ...item, purchase_unit_id: ids.kg, quantity: '0.5', expected_qty_per_purchase_unit: '1' },
+    { ...item, product_id: ids.potato, expected_qty_per_purchase_unit: '0.0001' },
+  ]) {
+    await post(owner, '/save_purchase_order', { ...draft, items: [invalid] }).expect(400)
+      .expect((response) => assert.match(response.body.error.message, /expected/i));
+  }
 });
 
 test('pricing is resolved by city and legacy prices remain visible as unassigned', async () => {

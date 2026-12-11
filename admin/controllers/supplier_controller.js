@@ -40,7 +40,7 @@ export async function supplier_form(req, res) {
   if (editing && !supplier) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Supplier not found.' });
   const cities = await City.find({ $or: [{ is_active: true }, { _id: { $in: supplier?.city_ids || [] } }] }).select('name_en is_active').sort({ name_en: 1 }).lean();
   const title = details ? `Supplier Details — ${supplier.name}` : supplier ? `Edit Supplier — ${supplier.name}` : 'Add Supplier';
-  return res.render('supplier/supplier_form', { title, active_url: '/supplier_list', supplier, details, cities, supplier_types, record_multiselect: true });
+  return res.render('supplier/supplier_form', { title, active_url: '/supplier_list', supplier, details, cities, supplier_types, use_select2: true });
 }
 
 export async function save_supplier(req, res) {

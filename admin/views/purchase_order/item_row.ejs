@@ -1,20 +1,51 @@
+<%
+let expected_per_unit = '';
+if (item?.expected_qty_per_purchase_unit_base && item.selling_conversion_factor) {
+  const scale = 1_000_000_000n;
+  const scaled = BigInt(item.expected_qty_per_purchase_unit_base) * scale / BigInt(item.selling_conversion_factor);
+  const fraction = String(scaled % scale).padStart(9, '0').replace(/0+$/, '');
+  expected_per_unit = String(scaled / scale);
+  if (fraction) expected_per_unit += '.' + fraction;
+}
+%>
 <tr class="js_purchase_item">
+  <th scope="row" class="js_item_number"></th>
   <td><select class="form-select form-select-sm js_purchase_product" aria-label="Product" required>
     <option value="">Choose product</option>
-    <% for (const product of products) { const selected = String(item?.product_id) === String(product._id); if (product.is_active || selected) { %>
-      <option value="<%= product._id %>" data-selling-unit="<%= product.selling_unit_id?.code || '' %>" <%= selected ? 'selected' : '' %>><%= product.name_en %> · <%= product.sku %><%= product.is_active ? '' : ' (inactive)' %></option>
-    <% } } %>
+    <% for (const product of products) { %>
+      <% const selected = String(item?.product_id) === String(product._id); const selling = product.selling_unit_id; %>
+      <% if (product.is_active || selected) { %>
+        <option value="<%= product._id %>" data-selling-id="<%= selling?._id %>" data-selling-unit="<%= selling?.code %>"
+          data-selling-factor="<%= selling?.conversion_factor %>" data-selling-weight="<%= selling?.unit_type === 'WEIGHT' %>"
+          data-selling-base="<%= selling?.base_unit %>" <% if (selected) { %>selected<% } %>><%= product.name_en %> · <%= product.sku %><% if (!product.is_active) { %> (inactive)<% } %></option>
+      <% } %>
+    <% } %>
   </select></td>
-  <td class="js_selling_unit"><%= item?.selling_unit_code || '—' %></td>
+  <td><span class="js_selling_unit origin-purchase-unit text-nowrap"><%= item?.selling_unit_code ?? '—' %></span></td>
   <td><select class="form-select form-select-sm js_purchase_unit" aria-label="Purchase unit" required>
     <option value="">Choose unit</option>
-    <% for (const unit of units) { const selected = String(item?.purchase_unit_id) === String(unit._id); if (unit.is_active || selected) { %>
-      <option value="<%= unit._id %>" data-factor="<%= unit.conversion_factor %>" data-weight="<%= unit.unit_type === 'WEIGHT' %>" <%= selected ? 'selected' : '' %>><%= unit.code %><%= unit.is_active ? '' : ' (inactive)' %></option>
-    <% } } %>
+    <% for (const unit of units) { %>
+      <% const selected = String(item?.purchase_unit_id) === String(unit._id); %>
+      <% if (unit.is_active || selected) { %>
+        <option value="<%= unit._id %>" data-factor="<%= unit.conversion_factor %>" data-weight="<%= unit.unit_type === 'WEIGHT' %>"
+          data-base="<%= unit.base_unit %>" data-code="<%= unit.code %>" <% if (selected) { %>selected<% } %>><%= unit.code %><% if (!unit.is_active) { %> (inactive)<% } %></option>
+      <% } %>
+    <% } %>
   </select></td>
-  <td><input class="form-control form-control-sm js_purchase_qty" inputmode="decimal" aria-label="Ordered quantity" maxlength="26" value="<%= item?.ordered_quantity || '' %>" required></td>
-  <td><input class="form-control form-control-sm js_purchase_cost" inputmode="decimal" aria-label="Unit cost" maxlength="19" value="<%= item ? decimal_amount(item.unit_cost_cents) : '' %>" required></td>
-  <td class="js_line_total text-nowrap"><%= item ? format_money(item.line_total_cents) : '—' %></td>
-  <td><button class="btn btn-sm btn-outline-secondary js_remove_item" type="button">Remove</button></td>
+  <td><div class="input-group input-group-sm">
+    <input class="form-control js_purchase_qty" inputmode="decimal" aria-label="Purchase quantity" maxlength="26" value="<%= item?.ordered_quantity ?? '' %>" required>
+    <span class="input-group-text js_purchase_qty_unit">—</span>
+  </div></td>
+  <td><div class="input-group input-group-sm">
+    <input class="form-control js_expected_qty" inputmode="decimal" aria-label="Expected quantity per purchase unit" maxlength="26" value="<%= expected_per_unit %>" placeholder="—" disabled>
+    <span class="input-group-text js_expected_qty_unit">—</span>
+  </div></td>
+  <td><span class="js_expected_inventory origin-purchase-unit text-nowrap">—</span></td>
+  <td><div class="input-group input-group-sm js_purchase_cost_group">
+    <% let unit_cost = ''; if (item) unit_cost = decimal_amount(item.unit_cost_cents); %>
+    <input class="form-control js_purchase_cost" inputmode="decimal" aria-label="Unit cost" maxlength="19" value="<%= unit_cost %>" required>
+    <span class="input-group-text js_purchase_cost_unit">—</span>
+  </div></td>
+  <td class="js_line_total text-nowrap fw-semibold origin-status-ok"><% if (item) { %><%= format_money(item.line_total_cents) %><% } else { %>—<% } %></td>
+  <td><button class="btn btn-sm btn-outline-danger js_remove_item" type="button">Remove</button></td>
 </tr>
-

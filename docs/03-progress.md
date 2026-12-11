@@ -15,6 +15,12 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-11 · Purchase Items table and estimates
+
+Add and Edit Purchase Order use a compact table with searchable products, unit labels, inline estimates and a separate item count and subtotal. The item schema snapshots the selling unit and stores optional per-unit and inventory estimates in base units. The server validates quantities and calculates costs independently. Existing orders retain their snapshots.
+
+The purchase order forms, styles and script, purchase controller and model, shared Select2 opt-in and procurement tests were updated. All 101 tests and lint passed. Chrome verified package and weight conversions, input resets, reopening a saved draft, charge totals, dark mode and horizontal scrolling.
+
 ## 2026-12-11 · Supplier Supply Cities picker
 
 Add and Edit Supplier use a searchable Select2 multiselect. Selections are removable, and assigned cities load when editing. The server validates and deduplicates `city_ids`, which purchase order eligibility uses. The shared control supports both admin themes and is documented in CLAUDE.md. All 98 tests and lint passed. Chrome verified search, keeping the dropdown open, tag removal, saving and reopening the supplier, and both themes.
