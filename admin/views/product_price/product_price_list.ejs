@@ -2,7 +2,7 @@
 <% const can_update = admin.type === 0 || allowed_urls.has('/update_product_price'); %>
 <% const can_history = admin.type === 0 || allowed_urls.has('/product_price_history'); %>
     <h1 class="visually-hidden">Product Prices</h1>
-    <% if (can_update) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/update_product_price">Update Price</a></div><% } %>
+    <% if (can_update) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/update_product_price?city_id=<%= filters.city_id %>">Update Price</a></div><% } %>
 
     <form method="get" action="/product_price_list" class="origin-panel origin-filters">
       <div class="row g-2 align-items-end">
@@ -54,6 +54,7 @@
             <option value="scheduled" <%= filters.price_status === 'scheduled' ? 'selected' : '' %>>Change scheduled</option>
           </select>
         </div>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'Choose a city', options: cities.map((city) => [city._id, city.name_en + (city.is_active ? '' : ' (inactive)')]), selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/product_price_list' }) %>
     </form>
@@ -88,8 +89,8 @@
                   <div class="dropdown">
                     <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                      <% if (can_update) { %><li><a class="dropdown-item" href="/update_product_price?id=<%= row._id %>">Update Price</a></li><% } %>
-                      <% if (can_history) { %><li><a class="dropdown-item" href="/product_price_history?product_id=<%= row._id %>">Price History</a></li><% } %>
+                      <% if (can_update) { %><li><a class="dropdown-item" href="/update_product_price?id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">Update Price</a></li><% } %>
+                      <% if (can_history) { %><li><a class="dropdown-item" href="/product_price_history?product_id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">Price History</a></li><% } %>
                     </ul>
                   </div>
                   <% } %>

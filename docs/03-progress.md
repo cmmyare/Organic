@@ -11,7 +11,23 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 | 2026-12-08 | 05 Products (stretch) | IN PROGRESS | Started Dec 08 (67/67); finished Dec 09, see next row | — |
 | 2026-12-09 | 05 Products (completed) + 06 Pricing + coding/filter standards | IN REVIEW | 84/84 tests (twice); lint clean; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit. Image upload BLOCKED (no S3 credentials) |
 
+| 2026-12-10 | 07 Cities, city pricing, suppliers and purchase orders | IN REVIEW | 94/94 tests on an isolated MongoDB replica set, lint clean | Existing database rollout pending. |
+
 ---
+
+## 2026-12-11 · Bilingual name fields
+
+Cities and categories now use case-insensitive unique indexes on `name_en` and `name_so`. The migration dry run found two category records with legacy fields and no affected city records in the configured database. Menu registration uses `npm run seed:menus`. The migration and menu seed were both verified for repeat runs on an isolated replica set. All 94 tests passed, and lint passed.
+
+## 2026-12-10 · Day 07 Cities and procurement
+
+- Added city management, independent charge settings, warehouse city references, city-scoped prices, supplier management and purchase history. The MongoDB menu seed registers Settings → Cities and Procurement → Suppliers and Purchase Orders. Hidden grants control editing, details, confirmation, cancellation and charge overrides.
+- Charges store Add as `0` and Deduct as `1`. Methods, supplier types and purchase statuses also use numeric codes. Admins see labels. Purchase totals use integer cents and basis points, with snapshots of the product, unit, cost and applied charges. Drafts require review after city settings change. Creating and confirming purchases has no inventory or selling-price side effects.
+- The new `cities` collection has unique ID, code and bilingual name indexes. `suppliers` indexes the unique ID and operating-city eligibility. `purchase_orders` indexes the unique ID and order number, purchase date, city/date and supplier/date. `warehouses` adds a city/active/name index. `product_prices` uses city-scoped unique start-time and open-price indexes and a city/type/start-time lookup index.
+- Implementation files are in the city, supplier and purchase order routes, controllers and EJS views. Warehouse and product pricing controllers, catalog price views, the menu seed, permission middleware, activity log, models and integer purchase calculations were updated together.
+- The configured database dry run reported one eligible warehouse (`MGQ-O1`), two unassigned prices (retail and wholesale for one product), and two legacy price indexes. No rollout writes were made. On an isolated replica set, the backfill preserved the price amount and effective dates, assigned the recognized warehouse, left an ambiguous warehouse for review, replaced the old indexes, and was idempotent.
+- `npm test` passed all 94 tests using the isolated `organic_day7_test` replica-set database. `npm run lint` and `git diff --check` passed. Chrome smoke tests verified the live $149.20 total, AJAX draft save, preserved draft inputs and clearing incompatible selections on a city change. In dark mode, editing the city default required draft review and confirmed the new $154.20 total. See [README](../README.md#day-7-database-rollout) for routes, manual acceptance steps and migration flags.
+- Day 08 receiving and inventory, customer orders, supplier payments, recurring orders, mobile APIs and fish operations are deferred.
 
 ## 2026-12-09 · Day 05 Products (completed) & Day 06 Pricing, permanent standards · IN REVIEW
 
@@ -76,7 +92,7 @@ calendar from Dec 08.
 - `tests/integration/admin_management.test.js` (menu counts 27, new sidebar markup)
 
 **Database changes**
-- New collections + indexes: `categories` (unique `name_en_normalized`, `name_so_normalized`; `{is_active, sort_order}`), `units` (unique `code`), `warehouses` (unique `code`), `storage_zones` (unique `{warehouse_id, code}`), `products` (unique `sku`; `{category_id, is_active}`; `{selling_unit_id}`)
+- New collections + indexes: `categories` (unique bilingual names and `{is_active, sort_order}`; see the December 11 update for the current indexes), `units` (unique `code`), `warehouses` (unique `code`), `storage_zones` (unique `{warehouse_id, code}`), `products` (unique `sku`; `{category_id, is_active}`; `{selling_unit_id}`)
 - Indexes created by `npm run seed:master_data`; menus by `npm run seed:menus` (18 new menus, 11 hidden)
 
 **Pages** (all behind session; POST behind CSRF; grantable to Sub Admins through menus)

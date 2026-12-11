@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { City } from '../../shared/models/city.js';
 import { Product } from '../../shared/models/product.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
 import { Category } from '../../shared/models/category.js';
@@ -23,6 +24,10 @@ export async function list_product_price(req, res) {
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
   const now = new Date();
   const types = price_type ? [price_type] : price_types;
+  const cities = await City.find().select('name_en code is_active').sort({ name_en: 1 }).lean();
+  const selected = input.city_id ? cities.find((city) => String(city._id) === input.city_id) : cities.find((city) => city.code === 'MGQ') || cities[0];
+  const city_id = selected?._id;
+  const scope = city_id ? { city_id } : { _id: { $exists: false } };
 
   const filter = {};
   const id_conditions = [];
@@ -33,20 +38,20 @@ export async function list_product_price(req, res) {
   if (category_id) filter.category_id = category_id;
   if (price_status === 'set' || price_status === 'not_set') {
     const priced_lists = await Promise.all(types.map((type) => ProductPrice.distinct('product_id', {
-      price_type: type, effective_from: { $lte: now }, $or: [{ effective_to: null }, { effective_to: { $gt: now } }],
+      ...scope, price_type: type, effective_from: { $lte: now }, $or: [{ effective_to: null }, { effective_to: { $gt: now } }],
     })));
     const priced_sets = priced_lists.map((list) => new Set(list.map(String)));
     const fully_priced = [...priced_sets[0]].filter((id) => priced_sets.every((set) => set.has(id)));
     id_conditions.push(price_status === 'set' ? { $in: fully_priced } : { $nin: fully_priced });
   }
   if (price_status === 'scheduled') {
-    id_conditions.push({ $in: await ProductPrice.distinct('product_id', { price_type: { $in: types }, effective_from: { $gt: now } }) });
+    id_conditions.push({ $in: await ProductPrice.distinct('product_id', { ...scope, price_type: { $in: types }, effective_from: { $gt: now } }) });
   }
   if (from || to) {
     const created_at = {};
     if (from) created_at.$gte = from;
     if (to) created_at.$lt = new Date(to.getTime() + 86_400_000);
-    id_conditions.push({ $in: await ProductPrice.distinct('product_id', { price_type: { $in: types }, created_at }) });
+    id_conditions.push({ $in: await ProductPrice.distinct('product_id', { ...scope, price_type: { $in: types }, created_at }) });
   }
   if (id_conditions.length) filter.$and = id_conditions.map((condition) => ({ _id: condition }));
 
@@ -59,10 +64,10 @@ export async function list_product_price(req, res) {
   ]);
   const product_ids = products.map((product) => product._id);
   const [prices, scheduled_rows, updated_rows] = await Promise.all([
-    get_current_prices(product_ids, now),
-    ProductPrice.find({ product_id: { $in: product_ids }, effective_from: { $gt: now } })
+    get_current_prices(product_ids, now, city_id || null),
+    ProductPrice.find({ ...scope, product_id: { $in: product_ids }, effective_from: { $gt: now } })
       .select('product_id price_type amount_cents effective_from').sort({ effective_from: 1 }).lean(),
-    ProductPrice.aggregate([{ $match: { product_id: { $in: product_ids } } }, { $group: { _id: '$product_id', last_updated: { $max: '$created_at' } } }]),
+    ProductPrice.aggregate([{ $match: { ...scope, product_id: { $in: product_ids } } }, { $group: { _id: '$product_id', last_updated: { $max: '$created_at' } } }]),
   ]);
   const scheduled = {};
   for (const row of scheduled_rows) {
@@ -72,9 +77,9 @@ export async function list_product_price(req, res) {
   const last_updated = Object.fromEntries(updated_rows.map((row) => [String(row._id), row.last_updated]));
 
   return res.render('product_price/product_price_list', {
-    title: 'Product Prices', products, categories, prices, scheduled, last_updated, search_fields, price_types,
+    title: 'Product Prices', products, categories, cities, prices, scheduled, last_updated, search_fields, price_types,
     filters: {
-      q, search_by, category_id, price_type, price_status,
+      q, search_by, category_id, price_type, price_status, city_id: city_id ? String(city_id) : '',
       from_date: from ? String(input.from_date).slice(0, 10) : '', to_date: to ? String(input.to_date).slice(0, 10) : '',
     },
     page, total, pages: Math.max(1, Math.ceil(total / page_size)),
@@ -83,9 +88,11 @@ export async function list_product_price(req, res) {
 
 export async function update_product_price(req, res) {
   const id = String(req.body?.id || req.query.id || '');
-  if (!id) {
+  const cities = await City.find({ is_active: true }).select('name_en timezone currency code').sort({ name_en: 1 }).lean();
+  const city = req.query.city_id ? cities.find((row) => String(row._id) === req.query.city_id) : cities.find((row) => row.code === 'MGQ') || cities[0];
+  if (!id || !city) {
     const products = await Product.find({}).select('name_en sku is_active').sort({ name_en: 1 }).limit(1000).lean();
-    return res.render('product_price/update_product_price', { title: 'Update Product Price', active_url: '/product_price_list', product: null, products });
+    return res.render('product_price/update_product_price', { title: 'Update Product Price', active_url: '/product_price_list', product: null, products, cities, city, selected_product_id: id });
   }
 
   const product = mongoose.isValidObjectId(id)
@@ -96,12 +103,12 @@ export async function update_product_price(req, res) {
 
   const now = new Date();
   const [prices, scheduled] = await Promise.all([
-    get_current_prices([product._id], now),
-    ProductPrice.find({ product_id: product._id, effective_from: { $gt: now } }).select('price_type amount_cents effective_from').sort({ effective_from: 1 }).lean(),
+    get_current_prices([product._id], now, city._id),
+    ProductPrice.find({ product_id: product._id, city_id: city._id, effective_from: { $gt: now } }).select('price_type amount_cents effective_from').sort({ effective_from: 1 }).lean(),
   ]);
   return res.render('product_price/update_product_price', {
-    title: 'Update Product Price', active_url: '/product_price_list', product, products: [],
-    current: prices[String(product._id)] || {}, scheduled, now_local: utc_to_business_input(now, req.app.locals.timezone),
+    title: 'Update Product Price', active_url: '/product_price_list', product, products: [], city, cities,
+    current: prices[String(product._id)] || {}, scheduled, now_local: utc_to_business_input(now, city.timezone),
   });
 }
 
@@ -110,6 +117,10 @@ export async function save_product_price(req, res) {
   const product_id = String(body.product_id || '');
   const product = mongoose.isValidObjectId(product_id) ? await Product.findById(product_id).select('name_en sku').lean() : null;
   if (!product) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Product not found.' }, request_id: req.id });
+
+  const city_id = String(body.city_id || '');
+  const city = mongoose.isValidObjectId(city_id) ? await City.findOne({ _id: city_id, is_active: true }).select('currency timezone').lean() : null;
+  if (!city) return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Choose an active city.', fields: { city_id: 'Choose an active city.' } } });
 
   const fields = {};
   const changes = [];
@@ -133,7 +144,7 @@ export async function save_product_price(req, res) {
 
   const now = new Date();
   const effective_text = String(body.effective_from || '').trim();
-  const requested_from = effective_text ? business_time_to_utc(effective_text, req.app.locals.timezone) : now;
+  const requested_from = effective_text ? business_time_to_utc(effective_text, city.timezone) : now;
   if (!requested_from) fields.effective_from = 'Choose a valid date and time.';
   else if (requested_from.getTime() < now.getTime() - 10 * 60_000) fields.effective_from = 'The effective time cannot be in the past.';
   else if (requested_from.getTime() > now.getTime() + 366 * 86_400_000) fields.effective_from = 'Schedule at most one year ahead.';
@@ -158,10 +169,10 @@ export async function save_product_price(req, res) {
       const plans = [];
       for (const change of changes) {
         const covering = await ProductPrice.findOne({
-          product_id: product._id, price_type: change.price_type, effective_from: { $lte: effective_from },
+          product_id: product._id, city_id: city._id, price_type: change.price_type, effective_from: { $lte: effective_from },
           $or: [{ effective_to: null }, { effective_to: { $gt: effective_from } }],
         }).select('amount_cents effective_from').session(session).lean();
-        const next = await ProductPrice.findOne({ product_id: product._id, price_type: change.price_type, effective_from: { $gt: effective_from } })
+        const next = await ProductPrice.findOne({ product_id: product._id, city_id: city._id, price_type: change.price_type, effective_from: { $gt: effective_from } })
           .select('effective_from').sort({ effective_from: 1 }).session(session).lean();
         if (covering && covering.effective_from.getTime() === effective_from.getTime()) {
           conflict = { field: price_inputs[change.price_type], message: `A ${change.price_type.toLowerCase()} price already starts at this time.` };
@@ -177,8 +188,8 @@ export async function save_product_price(req, res) {
           await ProductPrice.updateOne({ _id: plan.covering._id }, { $set: { effective_to: effective_from } }, { session });
         }
         const [row] = await ProductPrice.create([{
-          product_id: product._id, price_type: plan.price_type, amount_cents: plan.amount_cents,
-          previous_amount_cents: plan.covering ? plan.covering.amount_cents : null, currency: 'USD',
+          product_id: product._id, city_id: city._id, price_type: plan.price_type, amount_cents: plan.amount_cents,
+          previous_amount_cents: plan.covering ? plan.covering.amount_cents : null, currency: city.currency,
           effective_from, effective_to: plan.next ? plan.next.effective_from : null, changed_by: req.admin._id, change_reason,
         }], { session });
         saved.push({ id: String(row._id), price_type: plan.price_type, previous_amount_cents: row.previous_amount_cents, amount_cents: row.amount_cents });
@@ -187,7 +198,7 @@ export async function save_product_price(req, res) {
       await ActivityLog.create([{
         admin_id: req.admin._id, admin_name: req.admin.name, action: 'product_price_changed', target_type: 'product_price', target_id: product._id,
         before: Object.fromEntries(saved.map((row) => [row.price_type, row.previous_amount_cents])),
-        after: { product: product.sku, prices: Object.fromEntries(saved.map((row) => [row.price_type, row.amount_cents])), currency: 'USD', effective_from, change_reason },
+        after: { product: product.sku, city_id: city._id, prices: Object.fromEntries(saved.map((row) => [row.price_type, row.amount_cents])), currency: city.currency, effective_from, change_reason },
         request_id: req.id,
       }], { session });
     });
@@ -200,7 +211,7 @@ export async function save_product_price(req, res) {
   if (conflict) {
     return res.status(409).json({ success: false, error: { code: 'PRICE_CONFLICT', message: conflict.message, fields: { [conflict.field]: conflict.message } }, request_id: req.id });
   }
-  return res.status(201).json({ success: true, data: { product_id, effective_from, prices: saved } });
+  return res.status(201).json({ success: true, data: { product_id, city_id, effective_from, prices: saved } });
 }
 
 export async function product_price_history(req, res) {
@@ -211,23 +222,26 @@ export async function product_price_history(req, res) {
   const to = business_time_to_utc(String(input.to_date || '').slice(0, 10), req.app.locals.timezone);
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
 
+  const city_id = input.city_id === 'unassigned' || mongoose.isValidObjectId(String(input.city_id || '')) ? String(input.city_id) : '';
   const filter = {};
+  if (city_id) filter.city_id = city_id === 'unassigned' ? null : city_id;
   if (product_id) filter.product_id = product_id;
   if (price_type) filter.price_type = price_type;
   if (from || to) filter.effective_from = {};
   if (from) filter.effective_from.$gte = from;
   if (to) filter.effective_from.$lt = new Date(to.getTime() + 86_400_000);
 
-  const [rows, total, products] = await Promise.all([
-    ProductPrice.find(filter).populate('product_id', 'name_en sku selling_unit_id').populate('changed_by', 'name')
+  const [rows, total, products, cities] = await Promise.all([
+    ProductPrice.find(filter).populate('product_id', 'name_en sku selling_unit_id').populate('changed_by', 'name').populate('city_id', 'name_en')
       .sort({ effective_from: -1, created_at: -1 }).skip((page - 1) * page_size).limit(page_size).lean(),
     ProductPrice.countDocuments(filter),
     Product.find({}).select('name_en sku').sort({ name_en: 1 }).limit(1000).lean(),
+    City.find().select('name_en').sort({ name_en: 1 }).lean(),
   ]);
   return res.render('product_price/product_price_history', {
-    title: 'Price History', active_url: '/product_price_list', rows, products, price_types, now: new Date(),
+    title: 'Price History', active_url: '/product_price_list', rows, products, cities, price_types, now: new Date(),
     filters: {
-      product_id, price_type,
+      product_id, price_type, city_id,
       from_date: from ? String(input.from_date).slice(0, 10) : '', to_date: to ? String(input.to_date).slice(0, 10) : '',
     },
     page, total, pages: Math.max(1, Math.ceil(total / page_size)),

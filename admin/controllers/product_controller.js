@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { City } from '../../shared/models/city.js';
 import { Product } from '../../shared/models/product.js';
 import { Category } from '../../shared/models/category.js';
 import { Unit } from '../../shared/models/unit.js';
@@ -32,17 +33,21 @@ export async function list_product(req, res) {
   if (category_id) filter.category_id = category_id;
   if (selling_unit_id) filter.selling_unit_id = selling_unit_id;
 
-  const [products, total, categories, units] = await Promise.all([
+  const [products, total, categories, units, cities] = await Promise.all([
     Product.find(filter).select('name_en name_so sku category_id selling_unit_id minimum_qty_base image_key is_active created_at')
       .populate('category_id', 'name_en').populate('selling_unit_id', unit_fields)
       .sort({ created_at: -1 }).skip((page - 1) * page_size).limit(page_size).lean(),
     Product.countDocuments(filter),
     Category.find({}).select('name_en').sort({ sort_order: 1, name_en: 1 }).lean(),
     Unit.find({}).select('code name_en').sort({ code: 1 }).lean(),
+    City.find().select('name_en code').sort({ name_en: 1 }).lean(),
   ]);
-  const prices = await get_current_prices(products.map((product) => product._id));
+  const city = input.city_id ? cities.find((row) => String(row._id) === input.city_id) : cities.find((row) => row.code === 'MGQ') || cities[0];
+  const city_id = city?._id || null;
+  const prices = await get_current_prices(products.map((product) => product._id), new Date(), city_id);
   return res.render('product/product_list', {
-    title: 'Product List', products, categories, units, prices, search_fields, filters: { q, search_by, status, category_id, selling_unit_id },
+    title: 'Product List', products, categories, units, cities, prices, search_fields,
+    filters: { q, search_by, status, category_id, selling_unit_id, city_id: city_id ? String(city_id) : '' },
     page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
@@ -74,8 +79,10 @@ export async function product_details(req, res) {
       .populate('category_id', 'name_en name_so is_active').populate('selling_unit_id', unit_fields).lean()
     : null;
   if (!product) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Product not found.' });
-  const prices = await get_current_prices([product._id]);
-  return res.render('product/product_details', { title: 'Product Details', active_url: '/product_list', product, current: prices[String(product._id)] || {} });
+  const city_id = String(req.query.city_id || '');
+  const city = city_id && !mongoose.isValidObjectId(city_id) ? null : await City.findOne(city_id ? { _id: city_id } : { code: 'MGQ' }).select('name_en').lean();
+  const prices = await get_current_prices([product._id], new Date(), city?._id || null);
+  return res.render('product/product_details', { title: 'Product Details', active_url: '/product_list', product, city, current: prices[String(product._id)] || {} });
 }
 
 export async function save_product_details(req, res) {

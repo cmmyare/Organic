@@ -1,0 +1,82 @@
+<%- include('../partials/layout_start') %>
+<% const can_view = admin.type === 0 || allowed_urls.has('/purchase_order_details'); const list_url = admin.type === 0 || allowed_urls.has('/purchase_order_list') ? '/purchase_order_list' : '/dashboard'; %>
+<div class="origin-form-header"><h1><%= title %></h1></div>
+<form id="purchase_form" data-url="<%= order ? '/update_purchase_order' : '/save_purchase_order' %>" data-draft-id="<%= order?._id || '' %>" data-draft-revision="<%= order?.revision ?? '' %>" data-config-revision="<%= order?.procurement_revision ?? '' %>" data-list-url="<%= list_url %>" data-can-view="<%= can_view %>">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <div class="origin-panel mb-3">
+    <div class="row g-3">
+      <div class="col-md-4"><label class="form-label" for="purchase_city">City</label>
+        <select class="form-select" id="purchase_city" name="city_id" required>
+          <option value="">Choose a city</option>
+          <% for (const city of cities) { %><option value="<%= city._id %>" <%= String(order?.city_id) === String(city._id) ? 'selected' : '' %>><%= city.name_en %><%= city.is_active ? '' : ' (inactive)' %></option><% } %>
+        </select>
+      </div>
+      <% for (const [index, name, label] of [[0, 'supplier_id', 'Supplier'], [1, 'warehouse_id', 'Destination warehouse']]) { %>
+        <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+          <select class="form-select" id="<%= name %>" name="<%= name %>" data-saved-id="<%= order?.[name] || '' %>" data-saved-name="<%= reference_names[index]?.name || '' %>" required disabled><option value="">Choose a city first</option></select>
+        </div>
+      <% } %>
+      <div class="col-md-4"><label class="form-label" for="purchase_date">Purchase date</label>
+        <input type="date" class="form-control" id="purchase_date" name="purchase_date" value="<%= order?.purchase_date.toISOString().slice(0, 10) || today %>" required>
+      </div>
+      <div class="col-md-4"><label class="form-label" for="expected_delivery_date">Expected delivery</label>
+        <input type="date" class="form-control" id="expected_delivery_date" name="expected_delivery_date" value="<%= order?.expected_delivery_date?.toISOString().slice(0, 10) || '' %>">
+      </div>
+      <div class="col-md-4"><label class="form-label" for="purchase_notes">Notes</label>
+        <textarea class="form-control" id="purchase_notes" name="notes" rows="1" maxlength="1000"><%= order?.notes || '' %></textarea>
+      </div>
+    </div>
+  </div>
+  <section class="origin-panel mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+      <h2 class="h5 mb-0">Purchase Items</h2><button type="button" class="btn btn-origin btn-sm js_add_purchase_item">+ Add Item</button>
+    </div>
+    <div class="table-responsive"><table class="table table-sm origin-table align-middle">
+      <thead><tr><th>Product</th><th>Selling Unit</th><th>Purchase Unit</th><th>Quantity</th><th>Unit Cost</th><th>Total</th><th>Action</th></tr></thead>
+      <tbody id="purchase_items"><% for (const item of order?.items || [null]) { %><%- include('item_row', { item }) %><% } %></tbody>
+    </table></div>
+    <template id="purchase_item_template"><%- include('item_row', { item: null }) %></template>
+  </section>
+  <div class="row g-3">
+    <div class="col-lg-8"><section class="origin-panel h-100">
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <h2 class="h5 mb-0">City Procurement Charges</h2>
+        <button type="button" class="btn btn-sm btn-outline-secondary d-none js_reload_charges">Reload City Settings</button>
+      </div>
+      <p class="small text-secondary mt-2 js_charge_status">Select a city to load its charges.</p>
+      <div class="alert alert-warning d-none js_review_charges">
+        <p class="mb-2">City settings changed. Compare the saved charges with the current settings before continuing.</p>
+        <label><input type="checkbox" class="form-check-input me-1 js_charge_reviewed"> I reviewed the changed charges.</label>
+      </div>
+      <div id="purchase_charges" class="row g-3"></div>
+      <% if (order?.charges.length) { %>
+        <details id="saved_purchase_charges" class="mt-3"><summary>Saved draft charges</summary>
+          <ul class="mt-2 mb-0">
+            <% for (const charge of order.charges) { %><li data-id="<%= charge.charge_id %>" data-entered="<%= charge.entered_value ?? '' %>" data-method="<%= charge.calculation_type %>">
+              <%= charge.charge_name %> · <%= charge.operation === 1 ? '−' : '' %><%= format_money(charge.applied_amount_cents) %><% if (charge.calculation_type === 2) { %> (<%= charge.percentage_bps / 100 %>%)<% } %>
+            </li><% } %>
+          </ul>
+        </details>
+      <% } %>
+    </section></div>
+    <div class="col-lg-4"><section class="origin-panel h-100">
+      <h2 class="h5">Purchase Summary</h2>
+      <dl class="row mb-0">
+        <dt class="col-7">Subtotal</dt><dd class="col-5 text-end" id="purchase_subtotal">$0.00</dd>
+      </dl>
+      <dl class="row mb-0" id="purchase_charge_summary"></dl>
+      <dl class="row mb-0">
+        <dt class="col-7">Total additions</dt><dd class="col-5 text-end" id="purchase_additions">$0.00</dd>
+        <dt class="col-7">Total deductions</dt><dd class="col-5 text-end" id="purchase_deductions">$0.00</dd>
+        <dt class="col-7 border-top pt-2">Total</dt><dd class="col-5 text-end border-top pt-2 fw-semibold origin-status-ok" id="purchase_total">$0.00</dd>
+      </dl>
+    </section></div>
+  </div>
+  <div class="origin-form-footer">
+    <a class="btn btn-outline-secondary js_leave_purchase" href="<%= order && can_view ? '/purchase_order_details?id=' + order._id : list_url %>">Cancel</a>
+    <button type="submit" class="btn btn-origin" value="draft" disabled>Save Draft</button>
+    <% if (can_confirm) { %><button type="submit" class="btn btn-origin" value="confirm" disabled>Confirm Purchase</button><% } %>
+  </div>
+</form>
+<%- include('../partials/layout_end') %>
+

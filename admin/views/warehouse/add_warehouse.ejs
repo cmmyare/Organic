@@ -24,8 +24,13 @@
           <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-4">
-          <label class="form-label" for="city">City</label>
-          <input class="form-control" id="city" name="city" maxlength="100" value="<%= target && target.city ? target.city : '' %>" placeholder="Mogadishu">
+          <label class="form-label" for="city_id">City</label>
+          <select class="form-select" id="city_id" name="city_id" required>
+            <option value="">Choose a city</option>
+            <% for (const city of cities) { %><option value="<%= city._id %>" <%= String(target?.city_id) === String(city._id) ? 'selected' : '' %>><%= city.name_en %><%= city.is_active === false ? ' (inactive)' : '' %></option><% } %>
+          </select>
+          <div class="invalid-feedback"></div>
+          <% if (target?.city && !target.city_id) { %><div class="form-text">Previous city label: <%= target.city %></div><% } %>
           <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-6">

@@ -1,0 +1,42 @@
+<%- include('../partials/layout_start') %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/city_list">Back to list</a></div>
+<form class="<%= details ? '' : 'js_ajax_form js_city_form' %>" data-url="<%= city ? '/update_city_details' : '/save_city_details' %>" data-redirect="/city_list">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (city) { %><input type="hidden" name="id" value="<%= city._id %>"><input type="hidden" name="revision" value="<%= city.procurement_revision %>"><% } %>
+  <fieldset class="origin-panel" <%= details ? 'disabled' : '' %>>
+    <div class="row g-3">
+      <% for (const [name, label, limit, value] of [
+        ['name_en', 'English name', 100, city?.name_en], ['name_so', 'Somali name', 100, city?.name_so],
+        ['code', 'City code', 20, city?.code], ['timezone', 'Time zone', 100, city?.timezone || timezone],
+      ]) { %>
+        <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+          <input class="form-control" id="<%= name %>" name="<%= name %>" maxlength="<%= limit %>" value="<%= value || '' %>" required><div class="invalid-feedback"></div>
+        </div>
+      <% } %>
+      <div class="col-md-4"><label class="form-label" for="city_currency">Currency</label><input class="form-control" id="city_currency" value="<%= city?.currency || 'USD' %>" readonly></div>
+      <div class="col-md-4 align-self-end pb-2"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <%= city?.is_active !== false ? 'checked' : '' %>> <label class="form-check-label" for="is_active">Active</label></div>
+    </div>
+  </fieldset>
+  <section class="origin-panel mt-3">
+    <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-2">
+      <h2 class="h5 mb-0">Procurement Settings</h2>
+      <% if (!details) { %><button type="button" class="btn btn-origin btn-sm js_add_charge">+ Add Charge</button><% } %>
+    </div>
+    <div class="table-responsive">
+      <table class="table table-sm origin-table align-middle">
+        <thead><tr><th>Charge</th><th>Operation</th><th>Method</th><th>Default</th><th>Allow Override</th><th>Required</th><th>Status</th><th>Sort Order</th><% if (!details) { %><th>Action</th><% } %></tr></thead>
+        <tbody id="city_charges">
+          <% for (const charge of (city?.procurement_settings || []).slice().sort((a, b) => a.sort_order - b.sort_order)) { %><%- include('charge_row', { charge }) %><% } %>
+          <tr class="js_empty_charges <%= city?.procurement_settings.length ? 'd-none' : '' %>"><td colspan="<%= details ? 8 : 9 %>" class="text-center text-secondary">No charges configured.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <% if (!details) { %>
+      <p class="small text-secondary mt-3 mb-0">New purchases use these defaults. Drafts require review after changes. Confirmed orders keep their saved charges.</p>
+      <template id="city_charge_template"><%- include('charge_row', { charge: {} }) %></template>
+    <% } %>
+  </section>
+  <% if (!details) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/city_list">Cancel</a><button type="submit" class="btn btn-origin">Save City</button></div><% } %>
+</form>
+<%- include('../partials/layout_end') %>
+

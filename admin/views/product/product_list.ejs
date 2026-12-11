@@ -44,6 +44,7 @@
             <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
           </select>
         </div>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'Price city', empty: 'Choose a city', options: cities.map((city) => [city._id, city.name_en]), selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/product_list' }) %>
     </form>
@@ -78,7 +79,7 @@
                   <div class="dropdown">
                     <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                      <% if (can.details) { %><li><a class="dropdown-item" href="/product_details?id=<%= row._id %>">View Details</a></li><% } %>
+                      <% if (can.details) { %><li><a class="dropdown-item" href="/product_details?id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">View Details</a></li><% } %>
                       <% if (can.edit) { %>
                       <li>
                         <form method="post" action="/edit_product" class="m-0">
@@ -88,8 +89,8 @@
                         </form>
                       </li>
                       <% } %>
-                      <% if (can.price) { %><li><a class="dropdown-item" href="/update_product_price?id=<%= row._id %>">Update Price</a></li><% } %>
-                      <% if (can.history) { %><li><a class="dropdown-item" href="/product_price_history?product_id=<%= row._id %>">Price History</a></li><% } %>
+                      <% if (can.price) { %><li><a class="dropdown-item" href="/update_product_price?id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">Update Price</a></li><% } %>
+                      <% if (can.history) { %><li><a class="dropdown-item" href="/product_price_history?product_id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">Price History</a></li><% } %>
                       <% if (can.edit) { %><li><button type="button" class="dropdown-item js_post_action" data-url="/update_product_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= row.is_active ? 'false' : 'true' %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li><% } %>
                       <% if (!can.details && !can.edit && !can.price && !can.history) { %><li><span class="dropdown-item-text small text-secondary">No actions granted</span></li><% } %>
                     </ul>

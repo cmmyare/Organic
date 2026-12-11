@@ -42,7 +42,7 @@ type 0 admin exists.
 npm run seed:menus
 ```
 
-Creates the sidebar menus (Dashboard; Products → Categories, Units, Product List, Product Prices; Inventory → Warehouses, Storage
+Creates the sidebar menus (Dashboard; Settings → Cities; Procurement → Suppliers and Purchase Orders; Products → Categories, Units, Product List, Product Prices; Inventory → Warehouses, Storage
 Zones; Administration → Admin List, Menu List, Activity Logs) and the hidden add/edit/detail/update-price/price-history pages, plus the
 `admins`/`menus`/`activity_logs` indexes. Safe to run again: it only inserts menus that are missing.
 After that, manage menus and administrators from the admin panel (Administration).
@@ -53,9 +53,47 @@ After that, manage menus and administrators from the admin panel (Administration
 npm run seed:master_data
 ```
 
-Creates categories Fruits and Vegetables and units PCS and KG, plus the catalog and `product_prices` indexes (the price indexes are part of the overlap guard, so run
+Creates Mogadishu (MGQ, USD, Africa/Mogadishu), the categories Fruits and Vegetables and units PCS and KG, plus the city, supplier, purchase order, catalog and `product_prices` indexes (the price indexes are part of the overlap guard, so run
 this before setting prices). Safe to run again. Other
 units (BUNCH, BOX, BAG, PACK, G) are added from Products → Units.
+
+## Bilingual name migration
+
+Cities and categories store English and Somali names in `name_en` and `name_so`. On an existing database, run the read-only report and then apply the migration before starting the updated admin server or running Day 7 backfill. Pause writes to cities and categories while the migration runs.
+
+```powershell
+npm run migrate:names
+npm run migrate:names -- --apply
+```
+
+The migration builds case-insensitive unique indexes on the name fields, removes the old duplicate fields and indexes, and preserves display names and record IDs. Fresh databases get the new indexes from `npm run seed:master_data`. Menu registration runs independently.
+
+## Day 7 database rollout
+
+For an existing database, run the read-only report first. It lists eligible warehouse records, unassigned price history, and superseded index names.
+
+```powershell
+npm run city:backfill
+```
+
+After reviewing the report, pause writers to the existing pricing and warehouse modules. Run `npm run city:backfill -- --apply` to initialize the new indexes, assign clearly labeled Mogadishu warehouses, and retire the two old global price indexes. Add `--assign-legacy-prices-to-mogadishu` only after verifying each reported legacy price belongs to Mogadishu. The script preserves price intervals and rejects overlapping timelines before assignment. Unassigned prices remain available from Price History. Assign ambiguous warehouses from Edit Warehouse. Run `npm run seed:menus` to register the new permissions.
+
+### Day 7 admin pages
+
+| Module | Page URLs |
+|---|---|
+| Cities | `/city_list`, `/add_city`, `/edit_city?id=<ID>`, `/city_details?id=<ID>` |
+| Suppliers | `/supplier_list`, `/add_supplier`, `/edit_supplier?id=<ID>`, `/supplier_details?id=<ID>`, `/supplier_purchase_history?supplier_id=<ID>` |
+| Purchase orders | `/purchase_order_list`, `/add_purchase_order`, `/edit_purchase_order?id=<ID>`, `/purchase_order_details?id=<ID>`, `/confirm_purchase_order?id=<ID>` |
+| City pricing | `/product_price_list?city_id=<ID>`, `/update_product_price`, `/product_price_history?city_id=<ID>` |
+
+### Manual acceptance checks
+
+1. Create a second city and set a different retail price for the same product in each city. Verify Product Prices and Price History, including a missing wholesale price and a scheduled price.
+2. Assign warehouses to their cities. Register a supplier with a physical location and operating cities. Verify that changing the purchase city refreshes suppliers, warehouses, and charge definitions.
+3. Set up manual, fixed, and percentage charges in City Management. To reproduce the brief, use a $140 item subtotal, $10 manual transportation, $2 fixed loading, and a 2% deduction. Check the $149.20 total and confirm that the item selling and purchase units can differ.
+4. Save a draft and change the city defaults. Verify that confirmation requires review, that saved draft inputs remain visible, and that orders confirmed earlier retain their saved totals. Cancel an eligible order and verify its reason and activity history.
+5. Sign in as a Sub Admin with view grants only. Check that direct edit URLs, purchase settings AJAX, and confirmation or cancellation requests are denied. Verify that a buyer needs the separate Override Purchase Charges grant to override a fixed or percentage charge.
 
 ## Run
 

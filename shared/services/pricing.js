@@ -1,10 +1,14 @@
+import { City } from '../models/city.js';
 import { ProductPrice } from '../models/product_price.js';
 
 export const price_types = ['RETAIL', 'WHOLESALE'];
 
-export async function get_current_prices(product_ids, at = new Date()) {
+export async function get_current_prices(product_ids, at = new Date(), city_id = undefined) {
+  if (!product_ids.length) return {};
+  if (city_id === undefined) city_id = (await City.findOne({ code: 'MGQ' }).select('_id').lean())?._id;
+  if (!city_id) return {};
   const rows = await ProductPrice.find({
-    product_id: { $in: product_ids },
+    product_id: { $in: product_ids }, city_id,
     effective_from: { $lte: at },
     $or: [{ effective_to: null }, { effective_to: { $gt: at } }],
   }).select('product_id price_type amount_cents currency effective_from').lean();

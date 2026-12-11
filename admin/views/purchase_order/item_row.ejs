@@ -1,0 +1,20 @@
+<tr class="js_purchase_item">
+  <td><select class="form-select form-select-sm js_purchase_product" aria-label="Product" required>
+    <option value="">Choose product</option>
+    <% for (const product of products) { const selected = String(item?.product_id) === String(product._id); if (product.is_active || selected) { %>
+      <option value="<%= product._id %>" data-selling-unit="<%= product.selling_unit_id?.code || '' %>" <%= selected ? 'selected' : '' %>><%= product.name_en %> · <%= product.sku %><%= product.is_active ? '' : ' (inactive)' %></option>
+    <% } } %>
+  </select></td>
+  <td class="js_selling_unit"><%= item?.selling_unit_code || '—' %></td>
+  <td><select class="form-select form-select-sm js_purchase_unit" aria-label="Purchase unit" required>
+    <option value="">Choose unit</option>
+    <% for (const unit of units) { const selected = String(item?.purchase_unit_id) === String(unit._id); if (unit.is_active || selected) { %>
+      <option value="<%= unit._id %>" data-factor="<%= unit.conversion_factor %>" data-weight="<%= unit.unit_type === 'WEIGHT' %>" <%= selected ? 'selected' : '' %>><%= unit.code %><%= unit.is_active ? '' : ' (inactive)' %></option>
+    <% } } %>
+  </select></td>
+  <td><input class="form-control form-control-sm js_purchase_qty" inputmode="decimal" aria-label="Ordered quantity" maxlength="26" value="<%= item?.ordered_quantity || '' %>" required></td>
+  <td><input class="form-control form-control-sm js_purchase_cost" inputmode="decimal" aria-label="Unit cost" maxlength="19" value="<%= item ? decimal_amount(item.unit_cost_cents) : '' %>" required></td>
+  <td class="js_line_total text-nowrap"><%= item ? format_money(item.line_total_cents) : '—' %></td>
+  <td><button class="btn btn-sm btn-outline-secondary js_remove_item" type="button">Remove</button></td>
+</tr>
+

@@ -1,0 +1,38 @@
+<%- include('../partials/layout_start') %>
+<% const can_edit = admin.type === 0 || allowed_urls.has('/edit_city'); const can_details = admin.type === 0 || allowed_urls.has('/city_details'); %>
+<h1 class="h4 mb-3">Cities</h1>
+<% if (admin.type === 0 || allowed_urls.has('/add_city')) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/add_city">Add City</a></div><% } %>
+<div id="page_alert" class="alert alert-danger d-none" role="alert"></div>
+<form method="get" action="/city_list" class="origin-panel origin-filters">
+  <div class="row g-2">
+    <%- include('../partials/list_search') %>
+    <%- include('../partials/list_select', { name: 'currency', label: 'Currency', empty: 'All', options: [['USD', 'USD']], selected: filters.currency }) %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: [['1', 'Active'], ['0', 'Inactive']], selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination', { base_url: '/city_list' }) %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
+  <thead><tr><th>ID</th><th>English Name</th><th>Somali Name</th><th>Code</th><th>Currency</th><th>Status</th><th>Created At</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!cities.length) { %><tr><td colspan="8" class="text-center text-secondary py-4">No cities found.</td></tr><% } %>
+    <% for (const row of cities) { %>
+      <tr>
+        <td><%= row.unique_id %></td><td><%= row.name_en %></td><td><%= row.name_so %></td><td><%= row.code %></td><td><%= row.currency %></td>
+        <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
+        <td class="text-nowrap"><%= format_date(row.created_at) %></td>
+        <td><% if (can_edit || can_details) { %>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <% if (can_edit) { %><li><a class="dropdown-item" href="/edit_city?id=<%= row._id %>">Edit</a></li><% } %>
+              <% if (can_details) { %><li><a class="dropdown-item" href="/city_details?id=<%= row._id %>">View Details</a></li><% } %>
+              <% if (can_edit) { %><li><button type="button" class="dropdown-item js_post_action" data-url="/update_city_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= !row.is_active %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li><% } %>
+            </ul>
+          </div>
+        <% } else { %>—<% } %></td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<%- include('../partials/layout_end') %>
+

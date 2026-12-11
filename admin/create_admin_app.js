@@ -16,6 +16,9 @@ import warehouse_routes from './routes/warehouse.js';
 import storage_zone_routes from './routes/storage_zone.js';
 import product_routes from './routes/product.js';
 import product_price_routes from './routes/product_price.js';
+import city_routes from './routes/city.js';
+import supplier_routes from './routes/supplier.js';
+import purchase_order_routes from './routes/purchase_order.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
 const node_modules_dir = path.join(admin_dir, '..', 'node_modules');
@@ -43,6 +46,10 @@ export function create_admin_app({
   app.locals.format_qty = (qty, unit) => {
     if (!unit || !Number.isSafeInteger(qty)) return '—';
     return `${Number((qty / unit.conversion_factor).toFixed(3))} ${unit.code}`;
+  };
+  app.locals.decimal_amount = (value) => {
+    const integer = BigInt(value);
+    return String(integer / 100n) + '.' + String(integer % 100n).padStart(2, '0');
   };
   app.locals.format_money = (cents) => {
     if (!Number.isSafeInteger(cents)) return 'Not Set';
@@ -89,6 +96,9 @@ export function create_admin_app({
   storage_zone_routes(app);
   product_routes(app);
   product_price_routes(app);
+  city_routes(app);
+  supplier_routes(app);
+  purchase_order_routes(app);
 
   app.use((req, res) => {
     res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'The page you requested does not exist.' });

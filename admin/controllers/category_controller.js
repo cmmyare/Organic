@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Category } from '../../shared/models/category.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
+import { name_collation } from '../../shared/constants/name_collation.js';
 
 const page_size = 20;
 const search_fields = { name_en: 'English name', name_so: 'Somali name' };
@@ -44,21 +45,18 @@ export async function edit_category(req, res) {
 export async function save_category_details(req, res) {
   const body = req.body || {};
   const values = {
-    name_en: String(body.name_en || '').trim().replace(/\s+/g, ' ').slice(0, 100),
-    name_so: String(body.name_so || '').trim().replace(/\s+/g, ' ').slice(0, 100),
+    name_en: String(body.name_en || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 100),
+    name_so: String(body.name_so || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 100),
     description: String(body.description || '').trim().slice(0, 500) || null,
     sort_order: Number(body.sort_order || 0),
     is_active: body.is_active === undefined ? true : body.is_active === true || body.is_active === 'true' || body.is_active === '1',
   };
-  values.name_en_normalized = values.name_en.normalize('NFKC').toLowerCase();
-  values.name_so_normalized = values.name_so.normalize('NFKC').toLowerCase();
-
   const fields = {};
   if (!values.name_en) fields.name_en = 'Enter the English name.';
   if (!values.name_so) fields.name_so = 'Enter the Somali name.';
   if (!Number.isInteger(values.sort_order) || values.sort_order < 0 || values.sort_order > 9999) fields.sort_order = 'Use a whole number from 0 to 9999.';
-  if (values.name_en && await Category.exists({ name_en_normalized: values.name_en_normalized })) fields.name_en = 'A category with this English name already exists.';
-  if (values.name_so && await Category.exists({ name_so_normalized: values.name_so_normalized })) fields.name_so = 'A category with this Somali name already exists.';
+  if (values.name_en && await Category.exists({ name_en: values.name_en }).collation(name_collation)) fields.name_en = 'A category with this English name already exists.';
+  if (values.name_so && await Category.exists({ name_so: values.name_so }).collation(name_collation)) fields.name_so = 'A category with this Somali name already exists.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
   }
@@ -84,20 +82,17 @@ export async function update_category_details(req, res) {
   if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Category not found.' }, request_id: req.id });
 
   const values = {
-    name_en: String(body.name_en || '').trim().replace(/\s+/g, ' ').slice(0, 100),
-    name_so: String(body.name_so || '').trim().replace(/\s+/g, ' ').slice(0, 100),
+    name_en: String(body.name_en || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 100),
+    name_so: String(body.name_so || '').normalize('NFKC').trim().replace(/\s+/g, ' ').slice(0, 100),
     description: String(body.description || '').trim().slice(0, 500) || null,
     sort_order: Number(body.sort_order || 0),
   };
-  values.name_en_normalized = values.name_en.normalize('NFKC').toLowerCase();
-  values.name_so_normalized = values.name_so.normalize('NFKC').toLowerCase();
-
   const fields = {};
   if (!values.name_en) fields.name_en = 'Enter the English name.';
   if (!values.name_so) fields.name_so = 'Enter the Somali name.';
   if (!Number.isInteger(values.sort_order) || values.sort_order < 0 || values.sort_order > 9999) fields.sort_order = 'Use a whole number from 0 to 9999.';
-  if (values.name_en && await Category.exists({ name_en_normalized: values.name_en_normalized, _id: { $ne: before._id } })) fields.name_en = 'A category with this English name already exists.';
-  if (values.name_so && await Category.exists({ name_so_normalized: values.name_so_normalized, _id: { $ne: before._id } })) fields.name_so = 'A category with this Somali name already exists.';
+  if (values.name_en && await Category.exists({ name_en: values.name_en, _id: { $ne: before._id } }).collation(name_collation)) fields.name_en = 'A category with this English name already exists.';
+  if (values.name_so && await Category.exists({ name_so: values.name_so, _id: { $ne: before._id } }).collation(name_collation)) fields.name_so = 'A category with this Somali name already exists.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
   }

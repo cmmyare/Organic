@@ -1,0 +1,40 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<h1 class="h4 mb-3">Suppliers</h1>
+<% if (can('/add_supplier')) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/add_supplier">Add Supplier</a></div><% } %>
+<div id="page_alert" class="alert alert-danger d-none" role="alert"></div>
+<form method="get" action="/supplier_list" class="origin-panel origin-filters">
+  <div class="row g-2">
+    <%- include('../partials/list_search') %>
+    <%- include('../partials/list_select', { name: 'supplier_type', label: 'Supplier type', empty: 'All', options: supplier_types.entries(), selected: filters.supplier_type }) %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'Operating city', empty: 'All', options: cities.map((city) => [city._id, city.name_en]), selected: filters.city_id }) %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: [['1', 'Active'], ['0', 'Inactive']], selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination', { base_url: '/supplier_list' }) %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
+  <thead><tr><th>ID</th><th>Supplier</th><th>Type</th><th>Contact</th><th>Phone</th><th>Location</th><th>Status</th><th>Created At</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!suppliers.length) { %><tr><td colspan="9" class="text-center text-secondary py-4">No suppliers found.</td></tr><% } %>
+    <% for (const row of suppliers) { %>
+      <tr><td><%= row.unique_id %></td><td><%= row.name %></td><td><%= supplier_types[row.supplier_type] %></td><td><%= row.contact_name %></td>
+        <td class="text-nowrap"><%= row.phone %></td><td><%= row.location %></td>
+        <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
+        <td class="text-nowrap"><%= format_date(row.created_at) %></td>
+        <td><% if (['/supplier_details', '/edit_supplier', '/supplier_purchase_history'].some(can)) { %>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <% if (can('/supplier_details')) { %><li><a class="dropdown-item" href="/supplier_details?id=<%= row._id %>">View Details</a></li><% } %>
+              <% if (can('/edit_supplier')) { %><li><a class="dropdown-item" href="/edit_supplier?id=<%= row._id %>">Edit</a></li><% } %>
+              <% if (can('/supplier_purchase_history')) { %><li><a class="dropdown-item" href="/supplier_purchase_history?supplier_id=<%= row._id %>">Purchase History</a></li><% } %>
+              <% if (can('/edit_supplier')) { %><li><button type="button" class="dropdown-item js_post_action" data-url="/update_supplier_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= !row.is_active %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li><% } %>
+            </ul>
+          </div>
+        <% } else { %>—<% } %></td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<%- include('../partials/layout_end') %>
+

@@ -1,0 +1,10 @@
+<div class="col-6 col-md-3">
+  <label class="form-label small mb-1" for="<%= name %>"><%= label %></label>
+  <select class="form-select form-select-sm" id="<%= name %>" name="<%= name %>">
+    <option value=""><%= empty %></option>
+    <% for (const [value, text] of options) { %>
+      <option value="<%= value %>" <%= String(value) === selected ? 'selected' : '' %>><%= text %></option>
+    <% } %>
+  </select>
+</div>
+

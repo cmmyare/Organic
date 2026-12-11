@@ -35,6 +35,7 @@ required. Develop progressively according to the approved daily work plan.**
   Never duplicate critical business logic to avoid a helper. Security middleware, DB connectors and real utilities
   (`shared/utils/`) stay separate.
 - snake_case for controller/business function names, variables, DB fields, routes and files (follow established names).
+- Store bilingual names in `name_en` and `name_so` only. Apply case-insensitive indexes directly to those fields where uniqueness is required.
 - async/await, simple conditions, no deep nesting or complex ternaries, no unused variables/imports, meaningful names,
   projected queries, `mongoose.isValidObjectId` before querying, explicit field allowlists (never spread `req.body`
   into an update).
@@ -74,12 +75,16 @@ required. Develop progressively according to the approved daily work plan.**
   unit's base unit (grams for WEIGHT, pieces for COUNT). Units: COUNT ⇒ base `piece`, no decimals; WEIGHT ⇒ base
   `gram`; `conversion_factor` = base units per selling unit. `app.locals.format_qty` (display-only) shows the selling
   unit: 500 g of a KG product = "0.5 KG". A product's selling unit cannot change once it has prices.
-- Prices (`product_prices`): one row per product × `price_type` (RETAIL, WHOLESALE; CONTRACT later) × validity
+- Cities define operational settings and warehouse eligibility. Categories, units and products remain global. Suppliers list operating cities separately from their physical location.
+- Prices (`product_prices`): one row per product × city × `price_type` (RETAIL, WHOLESALE; CONTRACT later) × validity
   period; `amount_cents` integer USD per selling unit; `effective_from` inclusive, `effective_to` exclusive or null.
   Rows are never deleted or re-priced; a change closes the covering row and inserts a new one, in a transaction that
   first bumps `products.price_revision` (serializes concurrent changes). The current price is always read through
   `get_current_prices` — no cached price fields on products. Line totals: `calculate_line_total_cents` (qty_base ×
-  price ÷ conversion_factor, rounded once, half up). Future orders must snapshot prices.
+  price ÷ conversion_factor, rounded once, half up). Resolve prices with the selected city. Display missing prices as Not Set. Future orders must snapshot prices.
+- Procurement charge operations store `0` for Add and `1` for Deduct. Methods use `0` Manual, `1` Fixed, `2` Percentage. Supplier types and purchase statuses also store integer codes from `shared/constants/procurement.js`. Admin forms display names.
+- Procurement defaults live in each city. The server validates the configuration revision and applies dynamic charges in integer cents or basis points. Percentages use the item subtotal and round half up. Required manual amounts need an explicit entry. Fixed and percentage overrides require city permission and the corresponding admin menu grant. Confirmed amounts remain historical. Drafts require review after settings changes.
+- Purchase confirmation and cancellation are revision-checked and transactional with the activity log. Future receipt posting must update the purchase status and increment `receipt_count` in the same transaction as the receipt. Purchases have no stock or selling-price side effects.
 - New filenames, DB fields and JS functions use `snake_case`.
 - Money in integer cents; quantities in integer base units (grams or pieces). Never floats for money.
 - UTC timestamps; business schedules in `APP_TIMEZONE` (Africa/Mogadishu).
@@ -113,7 +118,7 @@ required. Develop progressively according to the approved daily work plan.**
 - Every admin/menu/master-data/product/price change writes an `activity_logs` entry (actor, action, target, before/after, request ID); never
   passwords, hashes, tokens or session data. The last active type 0 admin cannot be deactivated or demoted.
 - `shared/models/` — `admin.js`, `menu.js`, `activity_log.js`, `category.js`, `unit.js`, `warehouse.js`,
-  `storage_zone.js`, `product.js`, `product_price.js`. `shared/services/pricing.js` — `get_current_prices`,
+  `storage_zone.js`, `product.js`, `product_price.js`, `city.js`, `supplier.js` and `purchase_order.js`. `shared/services/pricing.js` — `get_current_prices`,
   `calculate_line_total_cents`. `scripts/seed/seed_admin.js` — one-time first type 0
   admin + indexes. `scripts/seed/seed_menus.js` — idempotent initial menus + indexes (exports `seed_menus` for tests). `scripts/seed/seed_master_data.js` —
   idempotent Fruits, Vegetables, PCS, KG + catalog and price indexes (exports `seed_master_data`).
@@ -129,7 +134,7 @@ required. Develop progressively according to the approved daily work plan.**
 - `npm run dev:admin` / `npm run dev:api`
 - `npm run seed:admin -- --email <email> --name "<name>"` (password from `ADMIN_SEED_PASSWORD`)
 - `npm run seed:menus` (idempotent: inserts missing initial menus only)
-- `npm run seed:master_data` (idempotent: Fruits, Vegetables, PCS, KG + catalog and `product_prices` indexes — the
-  price indexes guard against overlapping prices, so run it before using pricing)
+- `npm run seed:master_data` (idempotent: Mogadishu, Fruits, Vegetables, PCS, KG and business indexes)
+- `npm run city:backfill` reports legacy warehouse and price records and old global price indexes. See the README for rollout flags.
 - `npm test` · `npm run lint` (DB tests use `TEST_MONGO_URI` or the `organic_test` database, never `organic`; test
   files run one at a time because they share that database)

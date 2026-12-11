@@ -45,7 +45,7 @@
               <tr>
                 <td class="text-nowrap"><strong><%= row.code %></strong></td>
                 <td><%= row.name %></td>
-                <td><%= row.city || '—' %></td>
+                <td><%= row.city_id?.name_en || row.city || '—' %></td>
                 <td><%= row.address || '—' %></td>
                 <td><%= row.contact_name || '—' %><% if (row.contact_phone) { %><br><span class="small text-secondary"><%= row.contact_phone %></span><% } %></td>
                 <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>

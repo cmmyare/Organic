@@ -7,23 +7,34 @@
 <% if (!product) { %>
     <form method="get" action="/update_product_price" class="origin-panel">
       <div class="row g-2 align-items-end">
-        <div class="col-md-9">
+        <div class="col-md-6">
           <label class="form-label" for="id">Product</label>
           <select class="form-select" id="id" name="id" required>
             <option value="">Choose a product…</option>
             <% products.forEach((item) => { %>
-              <option value="<%= item._id %>"><%= item.name_en %> · <%= item.sku %><%= item.is_active ? '' : ' · inactive' %></option>
+              <option value="<%= item._id %>" <%= selected_product_id === String(item._id) ? 'selected' : '' %>><%= item.name_en %> · <%= item.sku %><%= item.is_active ? '' : ' · inactive' %></option>
             <% }) %>
           </select>
         </div>
+        <div class="col-md-3"><label class="form-label" for="choose_price_city">City</label><select class="form-select" id="choose_price_city" name="city_id" required><option value="">Choose a city</option>
+          <% for (const item of cities) { %><option value="<%= item._id %>" <%= String(city?._id) === String(item._id) ? 'selected' : '' %>><%= item.name_en %></option><% } %>
+        </select></div>
         <div class="col-md-3"><button type="submit" class="btn btn-origin w-100">Open</button></div>
       </div>
     </form>
 <% } else { %>
 <% const unit = product.selling_unit_id; %>
 <% const unit_label = unit ? unit.code : 'unit'; %>
-    <form class="origin-panel js_ajax_form js_price_form" data-url="/save_product_price" data-redirect="/product_price_list" novalidate>
+    <form method="get" action="/update_product_price" class="origin-panel mb-3">
+      <input type="hidden" name="id" value="<%= product._id %>">
+      <div class="row g-2 align-items-end"><div class="col-md-6"><label class="form-label" for="choose_price_city">City</label>
+        <select class="form-select" id="choose_price_city" name="city_id">
+          <% for (const item of cities) { %><option value="<%= item._id %>" <%= String(city._id) === String(item._id) ? 'selected' : '' %>><%= item.name_en %></option><% } %>
+        </select></div><div class="col-md-4"><button type="submit" class="btn btn-outline-secondary">Load City Prices</button></div></div>
+    </form>
+    <form class="origin-panel js_ajax_form js_price_form" data-url="/save_product_price" data-redirect="/product_price_list?city_id=<%= city._id %>" novalidate>
       <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <input type="hidden" name="city_id" value="<%= city._id %>">
       <input type="hidden" name="product_id" value="<%= product._id %>">
 
       <div class="d-flex align-items-center gap-3 pb-3 mb-3 border-bottom">
@@ -55,14 +66,14 @@
           <div class="invalid-feedback"></div>
         </div>
         <div class="col-md-6">
-          <label class="form-label" for="effective_from">Effective date and time (Mogadishu)</label>
+          <label class="form-label" for="effective_from">Effective date and time (<%= city.timezone %>)</label>
           <input type="datetime-local" class="form-control" id="effective_from" name="effective_from" value="<%= now_local %>" min="<%= now_local %>">
           <div class="invalid-feedback"></div>
           <div class="form-text">Now or earlier = effective immediately. A later time schedules the change; today's price stays until then.</div>
         </div>
         <div class="col-md-6">
           <label class="form-label" for="currency">Currency</label>
-          <input class="form-control" id="currency" value="USD" disabled>
+          <input class="form-control" id="currency" value="<%= city.currency %>" disabled>
         </div>
         <div class="col-12">
           <label class="form-label" for="change_reason">Reason for price change</label>
@@ -96,7 +107,7 @@
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body">
-            <p class="mb-2"><strong><%= product.name_en %></strong> (<%= product.sku %>), per <%= unit_label %>:</p>
+            <p class="mb-2"><strong><%= product.name_en %></strong> (<%= product.sku %>) ? <%= city.name_en %> ? per <%= unit_label %>:</p>
             <ul class="js_confirm_list mb-0"></ul>
           </div>
           <div class="modal-footer">

@@ -29,6 +29,7 @@
           <label class="form-label small mb-1" for="to_date">Effective to</label>
           <input type="date" class="form-control form-control-sm" id="to_date" name="to_date" value="<%= filters.to_date %>">
         </div>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All cities', options: [['unassigned', 'Unassigned legacy prices'], ...cities.map((city) => [city._id, city.name_en])], selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/product_price_history' }) %>
     </form>
@@ -37,16 +38,17 @@
       <div class="table-responsive">
         <table class="table table-sm table-hover align-middle origin-table">
           <thead>
-            <tr><th>Product</th><th>Price Type</th><th>Previous Price</th><th>New Price</th><th>Effective From</th><th>Effective To</th><th>Changed By</th><th>Reason</th><th>Created At</th></tr>
+            <tr><th>Product</th><th>City</th><th>Price Type</th><th>Previous Price</th><th>New Price</th><th>Effective From</th><th>Effective To</th><th>Changed By</th><th>Reason</th><th>Created At</th></tr>
           </thead>
           <tbody>
             <% if (!rows.length) { %>
-              <tr><td colspan="9" class="text-center text-secondary py-4">No price history found.</td></tr>
+              <tr><td colspan="10" class="text-center text-secondary py-4">No price history found.</td></tr>
             <% } %>
             <% rows.forEach((row) => { %>
               <% const state = row.effective_from > now ? 'Scheduled' : (row.effective_to && row.effective_to <= now ? 'Past' : 'Current'); %>
               <tr>
                 <td><%= row.product_id ? row.product_id.name_en : '—' %><br><span class="small text-secondary"><%= row.product_id ? row.product_id.sku : '' %></span></td>
+                <td><%= row.city_id?.name_en || 'Unassigned' %></td>
                 <td><%= row.price_type === 'RETAIL' ? 'Retail' : 'Wholesale' %></td>
                 <td class="text-nowrap"><%= format_money(row.previous_amount_cents) %></td>
                 <td class="text-nowrap"><strong><%= format_money(row.amount_cents) %></strong> <span class="small text-secondary"><%= row.currency %></span></td>

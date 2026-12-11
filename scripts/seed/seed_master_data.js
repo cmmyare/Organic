@@ -5,7 +5,11 @@ import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Product } from '../../shared/models/product.js';
+import { City } from '../../shared/models/city.js';
+import { Supplier } from '../../shared/models/supplier.js';
+import { PurchaseOrder } from '../../shared/models/purchase_order.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
+import { name_collation } from '../../shared/constants/name_collation.js';
 
 const categories = [
   { name_en: 'Fruits', name_so: 'Miro', sort_order: 1 },
@@ -18,16 +22,15 @@ const units = [
 ];
 
 export async function seed_master_data() {
-  await Promise.all([Category.createIndexes(), Unit.createIndexes(), Warehouse.createIndexes(), StorageZone.createIndexes(), Product.createIndexes(), ProductPrice.createIndexes()]);
+  await Promise.all([Category.createIndexes(), Unit.createIndexes(), Warehouse.createIndexes(), StorageZone.createIndexes(), Product.createIndexes(), ProductPrice.createIndexes(), City.createIndexes(), Supplier.createIndexes(), PurchaseOrder.createIndexes()]);
   const options = { upsert: true, includeResultMetadata: true };
   let created = 0;
 
   for (const category of categories) {
-    const name_en_normalized = category.name_en.toLowerCase();
     const result = await Category.findOneAndUpdate(
-      { name_en_normalized },
-      { $setOnInsert: { ...category, name_en_normalized, name_so_normalized: category.name_so.toLowerCase(), is_active: true } },
-      options,
+      { name_en: category.name_en },
+      { $setOnInsert: { ...category, is_active: true } },
+      { ...options, collation: name_collation },
     );
     if (!result.lastErrorObject.updatedExisting) created += 1;
   }
@@ -35,7 +38,13 @@ export async function seed_master_data() {
     const result = await Unit.findOneAndUpdate({ code: unit.code }, { $setOnInsert: { ...unit, is_active: true } }, options);
     if (!result.lastErrorObject.updatedExisting) created += 1;
   }
-  return { created, total: categories.length + units.length };
+  const now = new Date();
+  const city = await City.findOneAndUpdate({ $or: [{ unique_id: 'CITY-MGQ' }, { code: 'MGQ' }] }, { $setOnInsert: {
+    unique_id: 'CITY-MGQ', code: 'MGQ', name_en: 'Mogadishu', name_so: 'Muqdisho', created_at: now, updated_at: now,
+    currency: 'USD', timezone: 'Africa/Mogadishu', is_active: true,
+  } }, { ...options, timestamps: false });
+  if (!city.lastErrorObject.updatedExisting) created += 1;
+  return { created, total: categories.length + units.length + 1 };
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

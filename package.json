@@ -18,7 +18,9 @@
     "test:integration": "node --test --test-concurrency=1 \"tests/integration/**/*.test.js\"",
     "lint": "eslint .",
     "seed:menus": "node scripts/seed/seed_menus.js",
-    "seed:master_data": "node scripts/seed/seed_master_data.js"
+    "seed:master_data": "node scripts/seed/seed_master_data.js",
+    "migrate:names": "node scripts/seed/migrate_bilingual_names.js",
+    "city:backfill": "node scripts/seed/backfill_city_ids.js"
   },
   "dependencies": {
     "bootstrap": "5.3.9",

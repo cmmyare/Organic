@@ -1,0 +1,39 @@
+<% const method = charge.calculation_type ?? 0; const default_value = (method === 2 ? charge.default_percentage_bps : charge.default_amount_cents) || 0; %>
+<tr class="js_city_charge">
+  <td>
+    <span class="js_charge_summary"><%= charge.name %><br><small class="text-secondary"><%= charge.code %></small></span>
+    <% if (!details) { %><div class="js_charge_editor d-none">
+      <input type="hidden" data-charge-field="_id" value="<%= charge._id || '' %>">
+      <input type="text" class="form-control form-control-sm mb-1" data-charge-field="name" aria-label="Charge name" maxlength="100" value="<%= charge.name %>">
+      <input type="text" class="form-control form-control-sm" data-charge-field="code" aria-label="Charge code" maxlength="30" value="<%= charge.code %>">
+    </div><% } %>
+  </td>
+  <td><span class="js_charge_summary"><%= charge_operations[charge.operation ?? 0] %></span>
+    <% if (!details) { %><select class="js_charge_editor d-none form-select form-select-sm" data-charge-field="operation" aria-label="Operation">
+      <% charge_operations.forEach((label, index) => { %><option value="<%= index %>" <%= charge.operation === index ? 'selected' : '' %>><%= label %></option><% }) %>
+    </select><% } %>
+  </td>
+  <td><span class="js_charge_summary"><%= charge_methods[method] %></span>
+    <% if (!details) { %><select class="js_charge_editor d-none form-select form-select-sm" data-charge-field="calculation_type" aria-label="Calculation method">
+      <% charge_methods.forEach((label, index) => { %><option value="<%= index %>" <%= method === index ? 'selected' : '' %>><%= label %></option><% }) %>
+    </select><% } %>
+  </td>
+  <td><span class="js_charge_summary"><%= method === 2 ? String(default_value / 100) + '%' : format_money(default_value) %></span>
+    <% if (!details) { %><input class="js_charge_editor d-none form-control form-control-sm" data-charge-field="default_value" inputmode="decimal" aria-label="Default amount or percentage" value="<%= decimal_amount(default_value) %>"><% } %>
+  </td>
+  <% for (const [field, label, value] of [
+    ['allow_override', 'Allow override', method === 0 || charge.allow_override], ['is_required', 'Required', charge.is_required], ['is_active', 'Active', charge.is_active !== false],
+  ]) { %>
+    <td><span class="js_charge_summary <%= field === 'is_active' && value ? 'origin-status-ok' : '' %>"><%= field === 'is_active' ? (value ? 'Active' : 'Inactive') : (value ? 'Yes' : 'No') %></span>
+      <% if (!details) { %><input type="checkbox" class="js_charge_editor d-none form-check-input" data-charge-field="<%= field %>" aria-label="<%= label %>" <%= value ? 'checked' : '' %>><% } %>
+    </td>
+  <% } %>
+  <td><span class="js_charge_summary"><%= charge.sort_order ?? 0 %></span>
+    <% if (!details) { %><input type="number" class="js_charge_editor d-none form-control form-control-sm" data-charge-field="sort_order" aria-label="Sort order" min="0" max="999999" value="<%= charge.sort_order ?? 0 %>"><% } %>
+  </td>
+  <% if (!details) { %><td>
+    <button type="button" class="btn btn-sm btn-outline-secondary js_edit_charge">Edit</button>
+    <% if (!charge._id) { %><button type="button" class="btn btn-sm btn-outline-danger js_remove_charge">Remove</button><% } %>
+  </td><% } %>
+</tr>
+

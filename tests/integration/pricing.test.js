@@ -11,6 +11,7 @@ import { create_logger } from '../../shared/config/logger.js';
 import { Admin } from '../../shared/models/admin.js';
 import { Menu } from '../../shared/models/menu.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
+import { City } from '../../shared/models/city.js';
 import { Category } from '../../shared/models/category.js';
 import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
@@ -25,7 +26,7 @@ import { seed_master_data } from '../../scripts/seed/seed_master_data.js';
 
 const logger = create_logger({ name: 'test', level: 'silent' });
 const password = 'correct-horse-battery-staple';
-const models = [Admin, Menu, ActivityLog, Category, Unit, Warehouse, StorageZone, Product, ProductPrice];
+const models = [Admin, Menu, ActivityLog, City, Category, Unit, Warehouse, StorageZone, Product, ProductPrice];
 const emails = {
   owner: 'price-owner@origin.test',
   viewer: 'product-viewer@origin.test',
@@ -56,6 +57,7 @@ async function sign_in(email) {
 }
 
 function post_json(signed_in, url, body) {
+  if (url === '/save_product_price') body = { city_id: ids.city, ...body };
   return signed_in.agent.post(url).set('X-Requested-With', 'XMLHttpRequest').set('X-CSRF-Token', signed_in.csrf).send(body);
 }
 
@@ -77,6 +79,7 @@ before(async () => {
   await Promise.all(models.map((model) => model.syncIndexes()));
   await seed_menus();
   await seed_master_data();
+  ids.city = String((await City.findOne({ code: 'MGQ' }).lean())._id);
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = menu._id;
   const hashed = createHash('md5').update(password).digest('hex');
   await Admin.create([
@@ -328,7 +331,7 @@ test('price changes are in the activity log with old and new values and no secre
 
 test('every list page uses the standard filter layout with pagination and a compact Apply', async () => {
   const owner = await sign_in(emails.owner);
-  const pages = ['/admin_lists', '/menu_list', '/activity_logs', '/category_list', '/unit_list', '/warehouse_list', '/storage_zone_list', '/product_list', '/product_price_list', '/product_price_history'];
+  const pages = ['/admin_lists', '/menu_list', '/activity_logs', '/category_list', '/unit_list', '/warehouse_list', '/storage_zone_list', '/product_list', '/product_price_list', '/product_price_history', '/city_list', '/supplier_list', '/purchase_order_list'];
   for (const url of pages) {
     const res = await owner.agent.get(`${url}?q=zz&search_by=`);
     assert.equal(res.status, 200, url);
@@ -338,13 +341,13 @@ test('every list page uses the standard filter layout with pagination and a comp
     assert.doesNotMatch(form, /name="page"/, `${url}: Apply resets to page 1`);
     assert.ok(res.text.indexOf('origin-filter-footer') < res.text.indexOf('origin-table-wrap'), `${url}: table below filters`);
   }
-  for (const url of ['/activity_logs', '/product_price_list', '/product_price_history']) {
+  for (const url of ['/activity_logs', '/product_price_list', '/product_price_history', '/purchase_order_list']) {
     const res = await owner.agent.get(url);
     const fields = [...res.text.match(/<form method="get"[^]*?<\/form>/)[0].matchAll(/<label class="form-label small mb-1" for="([a-z_]+)"/g)].map((match) => match[1]);
     assert.deepEqual(fields.slice(2, 4), ['from_date', 'to_date'], `${url}: date range closes the first row`);
   }
   const filtered = await owner.agent.get('/product_list?search_by=sku&q=PRD&status=1');
-  assert.match(filtered.text, /href="\/product_list\?q=PRD&amp;search_by=sku&amp;status=1&amp;category_id=&amp;selling_unit_id=&amp;page=1"/, 'pagination keeps the filters');
+  assert.match(filtered.text, /href="\/product_list\?q=PRD&amp;search_by=sku&amp;status=1&amp;category_id=&amp;selling_unit_id=&amp;city_id=[a-f0-9]{24}&amp;page=1"/, 'pagination keeps the filters');
   const dated = await owner.agent.get('/activity_logs?from_date=2000-01-01&to_date=2000-01-02');
   assert.match(dated.text, /No activity|0 records/);
   const all_dates = await owner.agent.get(`/activity_logs?from_date=2000-01-01&to_date=${utc_to_business_input(new Date(), 'Africa/Mogadishu').slice(0, 10)}`);

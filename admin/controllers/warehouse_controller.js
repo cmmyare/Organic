@@ -1,10 +1,11 @@
 import mongoose from 'mongoose';
+import { City } from '../../shared/models/city.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
 const search_fields = { name: 'Name', code: 'Code', city: 'City' };
-const warehouse_fields = 'name code address city contact_name contact_phone description is_active';
+const warehouse_fields = 'name code address city city_id contact_name contact_phone description is_active';
 const code_pattern = /^[A-Z0-9][A-Z0-9_-]{1,19}$/;
 const phone_pattern = /^\+?[0-9 ]{7,20}$/;
 
@@ -19,11 +20,15 @@ export async function list_warehouse(req, res) {
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
+    if (!search_by || search_by === 'city') {
+      const city_ids = await City.distinct('_id', { $or: [{ name_en: pattern }, { name_so: pattern }, { code: pattern }] });
+      filter.$or.push({ city_id: { $in: city_ids } });
+    }
   }
   if (status) filter.is_active = status === '1';
 
   const [warehouses, total] = await Promise.all([
-    Warehouse.find(filter).select(`${warehouse_fields} created_at`).sort({ name: 1 }).skip((page - 1) * page_size).limit(page_size).lean(),
+    Warehouse.find(filter).select(`${warehouse_fields} created_at`).populate('city_id', 'name_en').sort({ name: 1 }).skip((page - 1) * page_size).limit(page_size).lean(),
     Warehouse.countDocuments(filter),
   ]);
   return res.render('warehouse/warehouse_list', {
@@ -31,15 +36,17 @@ export async function list_warehouse(req, res) {
   });
 }
 
-export function add_warehouse(req, res) {
-  return res.render('warehouse/add_warehouse', { title: 'Add Warehouse', active_url: '/warehouse_list', target: null });
+export async function add_warehouse(req, res) {
+  const cities = await City.find({ is_active: true }).select('name_en').sort({ name_en: 1 }).lean();
+  return res.render('warehouse/add_warehouse', { title: 'Add Warehouse', active_url: '/warehouse_list', target: null, cities });
 }
 
 export async function edit_warehouse(req, res) {
   const id = String(req.body.id || '');
   const target = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select(warehouse_fields).lean() : null;
   if (!target) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Warehouse not found.' });
-  return res.render('warehouse/add_warehouse', { title: 'Edit Warehouse', active_url: '/warehouse_list', target });
+  const cities = await City.find({ $or: [{ is_active: true }, { _id: { $in: target.city_id ? [target.city_id] : [] } }] }).select('name_en is_active').sort({ name_en: 1 }).lean();
+  return res.render('warehouse/add_warehouse', { title: 'Edit Warehouse', active_url: '/warehouse_list', target, cities });
 }
 
 export async function save_warehouse_details(req, res) {
@@ -48,7 +55,7 @@ export async function save_warehouse_details(req, res) {
     name: String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100),
     code: String(body.code || '').trim().toUpperCase(),
     address: String(body.address || '').trim().slice(0, 300) || null,
-    city: String(body.city || '').trim().slice(0, 100) || null,
+    city_id: String(body.city_id || ''),
     contact_name: String(body.contact_name || '').trim().slice(0, 100) || null,
     contact_phone: String(body.contact_phone || '').trim() || null,
     description: String(body.description || '').trim().slice(0, 500) || null,
@@ -59,6 +66,7 @@ export async function save_warehouse_details(req, res) {
   if (!values.name) fields.name = 'Enter the warehouse name.';
   if (!code_pattern.test(values.code)) fields.code = 'Use 2-20 capital letters, digits, - or _.';
   else if (await Warehouse.exists({ code: values.code })) fields.code = 'Another warehouse already uses this code.';
+  if (!mongoose.isValidObjectId(values.city_id) || !await City.exists({ _id: values.city_id, is_active: true })) fields.city_id = 'Choose an active city.';
   if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
@@ -88,7 +96,7 @@ export async function update_warehouse_details(req, res) {
     name: String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 100),
     code: String(body.code || '').trim().toUpperCase(),
     address: String(body.address || '').trim().slice(0, 300) || null,
-    city: String(body.city || '').trim().slice(0, 100) || null,
+    city_id: String(body.city_id || ''),
     contact_name: String(body.contact_name || '').trim().slice(0, 100) || null,
     contact_phone: String(body.contact_phone || '').trim() || null,
     description: String(body.description || '').trim().slice(0, 500) || null,
@@ -98,6 +106,7 @@ export async function update_warehouse_details(req, res) {
   if (!values.name) fields.name = 'Enter the warehouse name.';
   if (!code_pattern.test(values.code)) fields.code = 'Use 2-20 capital letters, digits, - or _.';
   else if (await Warehouse.exists({ code: values.code, _id: { $ne: before._id } })) fields.code = 'Another warehouse already uses this code.';
+  if (!mongoose.isValidObjectId(values.city_id) || !await City.exists({ _id: values.city_id, $or: [{ is_active: true }, { _id: before.city_id }] })) fields.city_id = 'Choose an active city.';
   if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });

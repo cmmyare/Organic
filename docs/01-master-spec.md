@@ -140,7 +140,7 @@ general/restricted access, direct URL, AJAX, role revocation, disabled account, 
 
 ## 05. Product catalog, units and pricing
 
-> **Implemented 2026-12-08 (Day 04/05):** categories (`name_en`, `name_so`, unique normalized names), units (`code`
+> **Implemented 2026-12-08 (Day 04/05):** categories (case-insensitive uniqueness on `name_en` and `name_so`), units (`code`
 > unique, COUNT/WEIGHT, `base_unit` piece/gram, integer `conversion_factor`), warehouses and storage zones (see §06),
 > products (fields below; integer base quantities; minimum must be a multiple of the increment). Fish is not seeded.
 > Image upload is blocked until S3 credentials exist. Prices, procurement and stock are not part of this stage.
@@ -162,7 +162,9 @@ One selling unit per product; inventory base unit = grams for KG, integer count 
 `increment_qty_base`, active, retail/recurring/B2B eligibility, `low_stock_threshold_base`, storage guidance.
 Don't change base unit after history without migration. Deactivate, never delete.
 Examples (not market prices): mango $0.50/piece step 1; potato $1/kg step 500 g.
-Prices: retail/wholesale/contract, `effective_from`, USD, author, reason; history kept. Precedence
+ORIGIN operates by city. Categories, units and the product catalog are global. A single product can have separate retail and wholesale prices in each city. Warehouses reference their operating city, which storage zones inherit.
+
+Prices: retail/wholesale/contract, `city_id`, `effective_from`, USD, author, reason; history kept. With Day 07, effective-time indexes and serialized writes enforce the city-specific timeline. Missing city prices display as Not Set. Precedence
 contract > approved wholesale > retail; no overlapping active intervals per scope. Server re-quotes; integer cents per
 selling unit; KG line = cents × grams / 1000, round once (half-up proposed). Snapshot price, unit, name, qty, fees on
 orders; never mutate history.
@@ -171,11 +173,15 @@ key (not arbitrary URL). Permissions: `can_create_product`, `can_edit_product`, 
 `can_manage_category`, `can_manage_unit`, `can_upload_product_image`.
 **Acceptance:** 3 mangoes = $1.50; 1.5 kg potatoes = $1.50; reject fractional pieces/invalid increments; inactive hidden.
 
-## 06. Procurement and warehouse
+## 06. Cities, procurement and warehouse
 
-Supplier: name, contact, phone, location, type, farmer status, products, notes. PO: supplier, warehouse, expected
-date, lines (product, purchase unit, qty, agreed cost), notes; statuses DRAFT, ORDERED, PARTIALLY_RECEIVED,
-RECEIVED, CANCELLED. No stock change on PO creation. Receipt: batch number, actual count/weight, rejected qty +
+Cities have case-insensitive unique `name_en` and `name_so` fields, a unique city code, a time zone, a currency (USD for the MVP), an active status and dynamic procurement settings. Each setting defines a charge with a city-unique code, operation, method, default, override permission, required flag, active status and sort order. Operations store `0` for Add and `1` for Deduct. Methods store `0` for Manual, `1` for Fixed and `2` for Percentage. Admin forms display these labels.
+
+Manual charges take a purchase-specific amount, which is explicitly entered when required. Fixed and percentage defaults can be overridden when the city allows it and the administrator has the override grant. The server validates the city revision and charge IDs. Percentage charges use the item subtotal and stored integer basis points. The server rounds to whole cents once, half up. Purchase lines use count or base grams and an independent purchase unit. A box or sack has no assumed received weight.
+
+Suppliers have contact details, a physical location and one or more operating cities. A purchase requires an eligible active supplier and an active warehouse in the selected city. A purchase stores its line and charge snapshots, subtotal, additions, deductions and total. City settings apply to future purchases. Drafts require review after settings changes. Confirmed orders retain their original amounts. Purchase costs remain independent of retail and wholesale prices.
+
+Purchase statuses store `0` Draft, `1` Ordered, `2` Partially Received, `3` Received and `4` Cancelled. Day 07 supports editing and confirming drafts, and cancelling drafts or unreceived ordered purchases with a reason. Confirmation records an agreement and creates no stock. Day 08 receipt posting must update the purchase status and increment its receipt count in the same transaction as the receipt. Receipt: batch number, actual count/weight, rejected qty +
 reason, actual cost, transport allocation, received_at, quality grade, review/use-by date, storage zone.
 accepted = received − rejected; never negative; zero accepted is not a stock addition. Partial receipts can't exceed
 PO without supervisor override. Receipts immutable; corrections via new transactions.

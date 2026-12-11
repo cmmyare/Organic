@@ -11,6 +11,7 @@ import { create_logger } from '../../shared/config/logger.js';
 import { Admin } from '../../shared/models/admin.js';
 import { Menu } from '../../shared/models/menu.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
+import { City } from '../../shared/models/city.js';
 import { Category } from '../../shared/models/category.js';
 import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
@@ -24,7 +25,7 @@ const logger = create_logger({ name: 'test', level: 'silent' });
 const password = 'correct-horse-battery-staple';
 const owner_email = 'catalog-owner@origin.test';
 const clerk_email = 'catalog-clerk@origin.test';
-const models = [Admin, Menu, ActivityLog, Category, Unit, Warehouse, StorageZone, Product];
+const models = [Admin, Menu, ActivityLog, City, Category, Unit, Warehouse, StorageZone, Product];
 
 const test_uri = process.env.TEST_MONGO_URI || (() => {
   const url = new URL(get_config().MONGO_URI);
@@ -70,8 +71,8 @@ after(async () => {
 });
 
 test('master data seed is idempotent: Fruits, Vegetables, PCS, KG and no Fish', async () => {
-  assert.deepEqual(await seed_master_data(), { created: 4, total: 4 });
-  assert.deepEqual(await seed_master_data(), { created: 0, total: 4 });
+  assert.deepEqual(await seed_master_data(), { created: 5, total: 5 });
+  assert.deepEqual(await seed_master_data(), { created: 0, total: 5 });
   const names = (await Category.find({}).select('name_en').lean()).map((category) => category.name_en).sort();
   assert.deepEqual(names, ['Fruits', 'Vegetables']);
   const kg = await Unit.findOne({ code: 'KG' }).lean();
@@ -81,6 +82,7 @@ test('master data seed is idempotent: Fruits, Vegetables, PCS, KG and no Fish', 
   const pcs = await Unit.findOne({ code: 'PCS' }).lean();
   assert.equal(pcs.unit_type, 'COUNT');
   assert.equal(pcs.allow_decimal, false);
+  ids.city = String((await City.findOne({ code: 'MGQ' }).lean())._id);
   ids.fruits = String((await Category.findOne({ name_en: 'Fruits' }).lean())._id);
   ids.vegetables = String((await Category.findOne({ name_en: 'Vegetables' }).lean())._id);
   ids.kg = String(kg._id);
@@ -97,7 +99,7 @@ test('new pages require a session', async () => {
   assert.ok([401, 403].includes(ajax.status), 'AJAX without session is refused');
 });
 
-test('category creation, editing, normalized duplicate names and status', async () => {
+test('category creation, editing, case-insensitive duplicate names and status', async () => {
   const owner = await sign_in(owner_email);
   const created = await post_json(owner, '/save_category_details', { name_en: 'Herbs', name_so: 'Geedo', sort_order: '3', is_active: true });
   assert.equal(created.status, 201);
@@ -121,7 +123,7 @@ test('category creation, editing, normalized duplicate names and status', async 
   assert.equal(renamed.status, 200);
   const herbs = await Category.findById(ids.herbs).lean();
   assert.equal(herbs.name_en, 'Fresh Herbs');
-  assert.equal(herbs.name_en_normalized, 'fresh herbs');
+  assert.deepEqual(Object.keys(herbs).filter((key) => key.startsWith('name_')).sort(), ['name_en', 'name_so']);
 
   assert.equal((await post_json(owner, '/update_category_status', { id: ids.herbs, is_active: 'false' })).status, 200);
   assert.equal((await Category.findById(ids.herbs).lean()).is_active, false);
@@ -156,18 +158,18 @@ test('unit creation, duplicate codes and COUNT/WEIGHT rules', async () => {
 
 test('warehouse creation and duplicate codes', async () => {
   const owner = await sign_in(owner_email);
-  const main = await post_json(owner, '/save_warehouse_details', { name: 'Mogadishu Main', code: 'mgq-01', city: 'Mogadishu', contact_phone: '+252 61 1234567' });
+  const main = await post_json(owner, '/save_warehouse_details', { name: 'Mogadishu Main', code: 'mgq-01', city_id: ids.city, contact_phone: '+252 61 1234567' });
   assert.equal(main.status, 201);
   ids.main = main.body.data.id;
   assert.equal((await Warehouse.findById(ids.main).lean()).code, 'MGQ-01');
 
-  const duplicate = await post_json(owner, '/save_warehouse_details', { name: 'Copy', code: 'MGQ-01' });
+  const duplicate = await post_json(owner, '/save_warehouse_details', { name: 'Copy', code: 'MGQ-01', city_id: ids.city });
   assert.equal(duplicate.status, 400);
   assert.ok(duplicate.body.error.fields.code);
   const bad = await post_json(owner, '/save_warehouse_details', { name: '', code: 'x', contact_phone: 'call me' });
-  assert.deepEqual(Object.keys(bad.body.error.fields).sort(), ['code', 'contact_phone', 'name']);
+  assert.deepEqual(Object.keys(bad.body.error.fields).sort(), ['city_id', 'code', 'contact_phone', 'name']);
 
-  const closed = await post_json(owner, '/save_warehouse_details', { name: 'Old Depot', code: 'OLD-01', is_active: false });
+  const closed = await post_json(owner, '/save_warehouse_details', { name: 'Old Depot', code: 'OLD-01', city_id: ids.city, is_active: false });
   assert.equal(closed.status, 201);
   ids.closed = closed.body.data.id;
   assert.equal((await owner.agent.get('/warehouse_list?q=mogadishu')).status, 200);

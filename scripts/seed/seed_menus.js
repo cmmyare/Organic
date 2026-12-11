@@ -6,6 +6,33 @@ import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const menu_groups = [
   {
+    title: 'Settings',
+    icon: 'gear',
+    sort_order: 5,
+    children: [
+      { title: 'Cities', url: '/city_list', sort_order: 1 },
+      { title: 'Add City', url: '/add_city', is_hidden: true, sort_order: 11 },
+      { title: 'Edit City', url: '/edit_city', is_hidden: true, sort_order: 12 },
+      { title: 'City Details', url: '/city_details', is_hidden: true, sort_order: 13 },
+    ],
+  },
+  {
+    title: 'Procurement',
+    icon: 'box',
+    sort_order: 15,
+    children: [
+      { title: 'Suppliers', url: '/supplier_list', sort_order: 1 },
+      { title: 'Purchase Orders', url: '/purchase_order_list', sort_order: 2 },
+      ...[
+        ['Add Supplier', '/add_supplier'], ['Edit Supplier', '/edit_supplier'],
+        ['Supplier Details', '/supplier_details'], ['Supplier Purchase History', '/supplier_purchase_history'],
+        ['Add Purchase Order', '/add_purchase_order'], ['Edit Purchase Order', '/edit_purchase_order'],
+        ['Purchase Order Details', '/purchase_order_details'], ['Confirm Purchase', '/confirm_purchase_order'],
+        ['Cancel Purchase', '/cancel_purchase_order'], ['Override Purchase Charges', '/override_purchase_charges'],
+      ].map(([title, url], index) => ({ title, url, is_hidden: true, sort_order: index + 11 })),
+    ],
+  },
+  {
     title: 'Administration',
     icon: 'shield-lock',
     sort_order: 90,

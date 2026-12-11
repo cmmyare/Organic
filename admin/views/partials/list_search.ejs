@@ -1,0 +1,6 @@
+<%- include('list_select', { name: 'search_by', label: 'Search by', empty: 'All fields', options: Object.entries(search_fields), selected: filters.search_by }) %>
+<div class="col-6 col-md-3">
+  <label class="form-label small mb-1" for="q">Search</label>
+  <input class="form-control form-control-sm" id="q" name="q" value="<%= filters.q %>" placeholder="Search…">
+</div>
+

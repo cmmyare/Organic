@@ -283,3 +283,10 @@ body { background: var(--origin-page-bg); color: var(--origin-text); }
 .origin-error-card { max-width: 560px; margin: 32px auto; }
 .origin-table > :not(caption) > tr > :first-child { padding-left: 12px; }
 .origin-table > :not(caption) > tr > :last-child { padding-right: 12px; }
+
+#city_charges [data-charge-field="name"],
+#purchase_items .js_purchase_product { min-width: 11rem; }
+#purchase_items .js_purchase_unit { min-width: 7rem; }
+#city_charges .form-select,
+#purchase_items .js_purchase_qty,
+#purchase_items .js_purchase_cost { min-width: 6rem; }

@@ -1,0 +1,51 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<h1 class="h4 mb-3"><%= title %></h1>
+<% if (!history && can('/add_purchase_order')) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/add_purchase_order">Add Purchase Order</a></div><% } %>
+<form method="get" action="<%= base_url %>" class="origin-panel origin-filters">
+  <% if (history) { %><input type="hidden" name="supplier_id" value="<%= filters.supplier_id %>"><% } %>
+  <div class="row g-2">
+    <%- include('../partials/list_search') %>
+    <% for (const [name, label] of [['from_date', 'Purchase date from'], ['to_date', 'Purchase date to']]) { %>
+      <div class="col-6 col-md-3"><label class="form-label small mb-1" for="<%= name %>"><%= label %></label>
+        <input type="date" class="form-control form-control-sm" id="<%= name %>" name="<%= name %>" value="<%= filters[name] %>"></div>
+    <% } %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en]), selected: filters.city_id }) %>
+    <% if (!history) { %><%- include('../partials/list_select', { name: 'supplier_id', label: 'Supplier', empty: 'All', options: suppliers.map((row) => [row._id, row.name]), selected: filters.supplier_id }) %><% } %>
+    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name]), selected: filters.warehouse_id }) %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: purchase_statuses.entries(), selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination') %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
+  <thead><tr><th>Purchase Order Number</th><th>City</th><th>Supplier</th><th>Warehouse</th><th>Items Count</th><th>Purchase Date</th><th>Expected Delivery</th><th>Total Amount</th><th>Status</th><th>Created By</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!orders.length) { %><tr><td colspan="11" class="text-center text-secondary py-4">No purchases found.</td></tr><% } %>
+    <% for (const order of orders) {
+      const editable = order.status === 0 && can('/edit_purchase_order');
+      const confirmable = order.status === 0 && can('/confirm_purchase_order');
+      const cancellable = (order.status === 0 || order.status === 1) && order.receipt_count === 0 && can('/cancel_purchase_order');
+    %>
+      <tr>
+        <td class="text-nowrap"><%= order.purchase_order_number %></td><td><%= order.city_name %></td><td><%= order.supplier_snapshot.name %></td><td><%= order.warehouse_name %></td>
+        <td><%= order.items.length %></td><td class="text-nowrap"><%= order.purchase_date.toISOString().slice(0, 10) %></td>
+        <td class="text-nowrap"><%= order.expected_delivery_date?.toISOString().slice(0, 10) || '—' %></td>
+        <td class="text-nowrap"><%= format_money(order.total_amount_cents) %></td><td><%= purchase_statuses[order.status] %></td><td><%= order.created_by?.name || '—' %></td>
+        <td><% if (can('/purchase_order_details') || editable || confirmable || cancellable) { %>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <% if (can('/purchase_order_details')) { %><li><a class="dropdown-item" href="/purchase_order_details?id=<%= order._id %>">View Details</a></li><% } %>
+              <% if (editable) { %><li><a class="dropdown-item" href="/edit_purchase_order?id=<%= order._id %>">Edit Draft</a></li><% } %>
+              <% if (confirmable) { %><li><a class="dropdown-item" href="/confirm_purchase_order?id=<%= order._id %>">Confirm Purchase</a></li><% } %>
+              <% if (cancellable) { %><li><button type="button" class="dropdown-item js_cancel_purchase" data-id="<%= order._id %>" data-revision="<%= order.revision %>" data-number="<%= order.purchase_order_number %>">Cancel Purchase</button></li><% } %>
+            </ul>
+          </div>
+        <% } else { %>—<% } %></td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<% if (can('/cancel_purchase_order')) { %><%- include('cancel_modal') %><% } %>
+<%- include('../partials/layout_end') %>
+

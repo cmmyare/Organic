@@ -1,0 +1,38 @@
+<%- include('../partials/layout_start') %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/supplier_list">Back to list</a></div>
+<form class="origin-panel <%= details ? '' : 'js_ajax_form' %>" data-url="<%= supplier ? '/update_supplier_details' : '/save_supplier_details' %>" data-redirect="/supplier_list">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (supplier) { %><input type="hidden" name="id" value="<%= supplier._id %>"><% } %>
+  <fieldset <%= details ? 'disabled' : '' %>>
+    <div class="row g-3">
+      <% for (const [name, label, type, limit, required] of [
+        ['name', 'Supplier name', 'text', 100, true], ['contact_name', 'Contact person', 'text', 100, true], ['phone', 'Phone', 'tel', 30, true],
+        ['email', 'Email', 'email', 254, false], ['location', 'Physical location', 'text', 150, true], ['address', 'Address', 'text', 300, false],
+      ]) { %>
+        <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+          <input class="form-control" id="<%= name %>" name="<%= name %>" type="<%= type %>" maxlength="<%= limit %>" value="<%= supplier?.[name] || '' %>" <%= required ? 'required' : '' %>>
+          <div class="invalid-feedback"></div>
+        </div>
+      <% } %>
+      <div class="col-md-4"><label class="form-label" for="supplier_type">Supplier type</label>
+        <select class="form-select" id="supplier_type" name="supplier_type" required>
+          <option value="">Choose a type</option>
+          <% supplier_types.forEach((label, index) => { %><option value="<%= index %>" <%= supplier?.supplier_type === index ? 'selected' : '' %>><%= label %></option><% }) %>
+        </select><div class="invalid-feedback"></div>
+      </div>
+      <div class="col-md-4"><div class="form-label">Operating cities</div>
+        <% for (const city of cities) { %>
+          <div class="form-check"><input class="form-check-input" type="checkbox" name="city_ids" data-list="true" id="city_<%= city._id %>" value="<%= city._id %>" <%= supplier?.city_ids.map(String).includes(String(city._id)) ? 'checked' : '' %>>
+          <label class="form-check-label" for="city_<%= city._id %>"><%= city.name_en %><%= city.is_active ? '' : ' (inactive)' %></label></div>
+        <% } %>
+        <% if (!cities.length) { %><p class="small text-secondary mb-0">Add an active city before registering a supplier.</p><% } %>
+      </div>
+      <div class="col-md-4 align-self-end pb-2"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <%= supplier?.is_active !== false ? 'checked' : '' %>> <label class="form-check-label" for="is_active">Active</label></div>
+      <div class="col-12"><label class="form-label" for="notes">Notes</label><textarea class="form-control" id="notes" name="notes" rows="3" maxlength="1000"><%= supplier?.notes || '' %></textarea></div>
+    </div>
+  </fieldset>
+  <% if (!details) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/supplier_list">Cancel</a><button type="submit" class="btn btn-origin">Save Supplier</button></div><% } %>
+  <% if (details && (admin.type === 0 || allowed_urls.has('/supplier_purchase_history'))) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/supplier_purchase_history?supplier_id=<%= supplier._id %>">Purchase History</a></div><% } %>
+</form>
+<%- include('../partials/layout_end') %>
+

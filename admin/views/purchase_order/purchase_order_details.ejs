@@ -1,0 +1,75 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/purchase_order_list">Back to list</a></div>
+<section class="origin-panel mb-3">
+  <h2 class="h5"><%= order.purchase_order_number %></h2>
+  <dl class="row mb-0">
+    <% for (const [label, value] of [
+      ['Status', purchase_statuses[order.status]], ['City', order.city_name], ['Warehouse', order.warehouse_name],
+      ['Supplier', order.supplier_snapshot.name], ['Contact', [order.supplier_snapshot.contact_name, order.supplier_snapshot.phone, order.supplier_snapshot.email].filter(Boolean).join(' · ')],
+      ['Supplier location', order.supplier_snapshot.location], ['Purchase date', order.purchase_date.toISOString().slice(0, 10)],
+      ['Expected delivery', order.expected_delivery_date?.toISOString().slice(0, 10)], ['Created by', order.created_by?.name],
+      ['Confirmed', order.confirmed_at ? [format_date(order.confirmed_at), order.confirmed_by?.name].filter(Boolean).join(' · ') : null],
+      ['Cancelled', order.cancelled_at ? [format_date(order.cancelled_at), order.cancelled_by?.name].filter(Boolean).join(' · ') : null],
+      ['Cancellation reason', order.cancellation_reason], ['Notes', order.notes],
+    ]) { if (value) { %>
+      <dt class="col-md-3"><%= label %></dt><dd class="col-md-9 text-break"><%= value %></dd>
+    <% } } %>
+  </dl>
+</section>
+<section class="origin-panel mb-3">
+  <h2 class="h5">Purchase Items</h2>
+  <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Product</th><th>SKU</th><th>Selling Unit</th><th>Purchase Unit</th><th>Quantity</th><th>Unit Cost</th><th>Line Total</th></tr></thead><tbody>
+    <% for (const item of order.items) { %>
+      <tr><td><%= item.product_name %></td><td><%= item.sku %></td><td><%= item.selling_unit_code || '—' %></td><td><%= item.purchase_unit_code %></td>
+        <td><%= item.ordered_quantity %></td><td><%= format_money(item.unit_cost_cents) %></td><td><%= format_money(item.line_total_cents) %></td></tr>
+    <% } %>
+  </tbody></table></div>
+</section>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><section class="origin-panel h-100">
+    <h2 class="h5">Saved Charges</h2>
+    <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Charge</th><th>Operation</th><th>Method</th><th>Default</th><th>Applied Rate</th><th>Base</th><th>Applied Amount</th></tr></thead><tbody>
+      <% if (!order.charges.length) { %><tr><td colspan="7" class="text-secondary">No charges applied.</td></tr><% } %>
+      <% for (const charge of order.charges) { %>
+        <tr><td><%= charge.charge_name %></td><td><%= charge_operations[charge.operation] %></td><td><%= charge_methods[charge.calculation_type] %></td>
+          <td><%= charge.calculation_type === 2 ? charge.configured_percentage_bps / 100 + '%' : format_money(charge.configured_amount_cents) %></td>
+          <td><%= charge.calculation_type === 2 ? charge.percentage_bps / 100 + '%' : '—' %></td>
+          <td><%= charge.calculation_type === 2 ? format_money(charge.calculation_base_cents) : '—' %></td>
+          <td><%= charge.operation === 1 ? '−' : '' %><%= format_money(charge.applied_amount_cents) %></td></tr>
+      <% } %>
+    </tbody></table></div>
+  </section></div>
+  <div class="col-lg-4"><section class="origin-panel h-100">
+    <h2 class="h5">Purchase Summary</h2>
+    <dl class="row mb-0">
+      <dt class="col-7">Subtotal</dt><dd class="col-5 text-end"><%= format_money(order.subtotal_cents) %></dd>
+      <dt class="col-7">Total additions</dt><dd class="col-5 text-end"><%= format_money(order.total_additions_cents) %></dd>
+      <dt class="col-7">Total deductions</dt><dd class="col-5 text-end"><%= format_money(order.total_deductions_cents) %></dd>
+      <dt class="col-7 border-top pt-2">Total (<%= order.currency %>)</dt><dd class="col-5 text-end border-top pt-2 fw-semibold origin-status-ok"><%= format_money(order.total_amount_cents) %></dd>
+    </dl>
+  </section></div>
+</div>
+<% if (activity.length) { %>
+  <section class="origin-panel"><h2 class="h5">Activity History</h2><ul class="mb-0">
+    <% for (const log of activity) { %><li><%= log.action.replace('purchase_order_', '').replaceAll('_', ' ') %> · <%= log.admin_name %> · <%= format_date(log.created_at) %></li><% } %>
+  </ul></section>
+<% } %>
+<div class="origin-form-footer">
+  <% if (order.status === 0 && can('/edit_purchase_order')) { %><a class="btn btn-outline-secondary" href="/edit_purchase_order?id=<%= order._id %>">Edit Draft</a><% } %>
+  <% if (confirming && review_required) { %>
+    <p class="text-danger mb-0">City settings changed. Open the draft, review its charges, and save it before confirming.</p>
+  <% } else if (confirming) { %>
+    <form class="js_ajax_form" data-url="/confirm_purchase_order" data-redirect="<%= can('/purchase_order_details') ? '/purchase_order_details?id=' + order._id : can('/purchase_order_list') ? '/purchase_order_list' : '/dashboard' %>">
+      <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <input type="hidden" name="id" value="<%= order._id %>"><input type="hidden" name="revision" data-number="true" value="<%= order.revision %>">
+      <button class="btn btn-origin" type="submit">Confirm Purchase</button>
+    </form>
+  <% } else if (order.status === 0 && can('/confirm_purchase_order')) { %><a class="btn btn-origin" href="/confirm_purchase_order?id=<%= order._id %>">Confirm Purchase</a><% } %>
+  <% if (!confirming && (order.status === 0 || order.status === 1) && order.receipt_count === 0 && can('/cancel_purchase_order')) { %>
+    <button type="button" class="btn btn-outline-danger js_cancel_purchase" data-id="<%= order._id %>" data-revision="<%= order.revision %>" data-number="<%= order.purchase_order_number %>">Cancel Purchase</button>
+  <% } %>
+</div>
+<% if (can('/cancel_purchase_order')) { %><%- include('cancel_modal') %><% } %>
+<%- include('../partials/layout_end') %>
+

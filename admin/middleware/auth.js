@@ -30,6 +30,15 @@ export const action_routes = {
   '/update_product_details': '/edit_product',
   '/update_product_status': '/edit_product',
   '/save_product_price': '/update_product_price',
+  '/save_city_details': '/add_city',
+  '/update_city_details': '/edit_city',
+  '/update_city_status': '/edit_city',
+  '/save_supplier_details': '/add_supplier',
+  '/update_supplier_details': '/edit_supplier',
+  '/update_supplier_status': '/edit_supplier',
+  '/get_city_procurement_settings': ['/add_purchase_order', '/edit_purchase_order'],
+  '/save_purchase_order': '/add_purchase_order',
+  '/update_purchase_order': '/edit_purchase_order',
 };
 
 export function csrf_protect(req, res, next) {
@@ -75,9 +84,9 @@ export async function require_admin(req, res, next) {
   );
   const allowed_menus = usable.filter((menu) => menu.url && (admin.type === 0 || granted_ids.has(String(menu._id))));
 
-  const required_url = action_routes[req.path] || req.path;
+  const required_urls = [action_routes[req.path] || req.path].flat();
   const allowed = admin.type === 0 || always_allowed_paths.has(req.path) || allowed_menus.some((menu) =>
-    required_url === menu.url || required_url.startsWith(`${menu.url}/`),
+    required_urls.some((url) => url === menu.url || url.startsWith(`${menu.url}/`)),
   );
   if (!allowed) {
     req.log.warn({ event: 'admin_access_denied', admin_id, path: req.path }, 'menu not granted');

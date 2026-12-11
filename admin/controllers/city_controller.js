@@ -1,0 +1,157 @@
+import mongoose from 'mongoose';
+import { City } from '../../shared/models/city.js';
+import { ActivityLog } from '../../shared/models/activity_log.js';
+import { charge_methods, charge_operations, valid_code } from '../../shared/constants/procurement.js';
+import { parse_scaled_decimal } from '../../shared/services/procurement.js';
+
+const search_fields = { name_en: 'English name', name_so: 'Somali name', code: 'Code', unique_id: 'ID' };
+const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings created_by updated_by created_at updated_at __v';
+
+export async function list_city(req, res) {
+  const q = String(req.query.q || '').trim().slice(0, 100);
+  const search_by = Object.hasOwn(search_fields, req.query.search_by) ? req.query.search_by : '';
+  const status = ['0', '1'].includes(req.query.status) ? req.query.status : '';
+  const currency = req.query.currency === 'USD' ? 'USD' : '';
+  const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+  const filter = {};
+  if (q) {
+    const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
+  }
+  if (status) filter.is_active = status === '1';
+  if (currency) filter.currency = currency;
+  const [cities, total] = await Promise.all([
+    City.find(filter).select('unique_id name_en name_so code currency is_active created_at')
+      .sort({ name_en: 1, _id: 1 }).skip((page - 1) * 20).limit(20).lean(),
+    City.countDocuments(filter),
+  ]);
+  return res.render('city/city_list', { title: 'Cities', cities, search_fields, filters: { q, search_by, status, currency }, page, total, pages: Math.max(1, Math.ceil(total / 20)) });
+}
+
+export async function city_form(req, res) {
+  const editing = req.path !== '/add_city';
+  const details = req.path === '/city_details';
+  const id = String(req.query.id || '');
+  const city = editing && mongoose.isValidObjectId(id) ? await City.findById(id).lean() : null;
+  if (editing && !city) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'City not found.' });
+  const title = details ? `City Details — ${city.name_en}` : city ? `Edit City — ${city.name_en}` : 'Add City';
+  return res.render('city/city_form', { title, active_url: '/city_list', city, details, charge_methods, charge_operations });
+}
+
+export async function save_city(req, res) {
+  const body = req.body || {};
+  const editing = req.path === '/update_city_details';
+  const id = String(body.id || '');
+  const before = editing && mongoose.isValidObjectId(id) ? await City.findById(id).select(city_fields).lean() : null;
+  if (editing && !before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'City not found.' } });
+  const name_en = String(body.name_en || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+  const name_so = String(body.name_so || '').normalize('NFKC').trim().replace(/\s+/g, ' ');
+  const code = String(body.code || '').trim().toUpperCase();
+  const timezone = String(body.timezone || '').trim();
+  const fields = {};
+  if (!name_en || name_en.length > 100) fields.name_en = 'Enter an English name of up to 100 characters.';
+  if (!name_so || name_so.length > 100) fields.name_so = 'Enter a Somali name of up to 100 characters.';
+  if (!/^[A-Z][A-Z0-9_-]{1,19}$/.test(code)) fields.code = 'Use 2–20 capital letters, digits, - or _.';
+  try {
+    if (!timezone || /^[+-]/.test(timezone)) throw new RangeError('Invalid timezone');
+    new Intl.DateTimeFormat('en', { timeZone: timezone });
+  } catch {
+    fields.timezone = 'Enter a valid time zone, such as Africa/Mogadishu.';
+  }
+  if (body.is_active !== true && body.is_active !== false) fields.is_active = 'Choose an active status.';
+  if (before && body.revision !== before.procurement_revision) {
+    return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
+  }
+
+  const previous_ids = new Set((before?.procurement_settings || []).map((row) => String(row._id)));
+  const seen_ids = new Set();
+  const seen_codes = new Set();
+  const procurement_settings = [];
+  if (!Array.isArray(body.charges) || body.charges.length > 40) fields.charges = 'Provide up to 40 charge definitions.';
+  else for (const [index, row] of body.charges.entries()) {
+    const name = String(row?.name || '').trim();
+    const charge_code = String(row?.code || '').trim().toUpperCase();
+    const charge_id = String(row?._id || '');
+    const method = Number(row?.calculation_type);
+    const value = parse_scaled_decimal(row?.default_value, 100);
+    const sort_order = Number(row?.sort_order);
+    if (!name || name.length > 100 || !/^[A-Z][A-Z0-9_]{1,29}$/.test(charge_code) || seen_codes.has(charge_code) ||
+        (charge_id && (!previous_ids.has(charge_id) || seen_ids.has(charge_id))) ||
+        !valid_code(row?.operation, charge_operations) || !valid_code(row?.calculation_type, charge_methods) ||
+        value === null || !/^\d{1,6}$/.test(String(row?.sort_order)) ||
+        [row?.allow_override, row?.is_required, row?.is_active].some((flag) => typeof flag !== 'boolean')) {
+      fields.charges = `Check charge row ${index + 1}. Use a unique code, a valid operation and method, and a nonnegative default.`;
+      break;
+    }
+    seen_codes.add(charge_code);
+    if (charge_id) seen_ids.add(charge_id);
+    procurement_settings.push({
+      _id: charge_id || new mongoose.Types.ObjectId(), name, code: charge_code, operation: Number(row.operation), calculation_type: method,
+      default_amount_cents: method === 2 ? 0 : value, default_percentage_bps: method === 2 ? value : 0,
+      allow_override: method === 0 || row.allow_override, is_required: row.is_required, is_active: row.is_active, sort_order,
+    });
+  }
+  if (!fields.charges && seen_ids.size !== previous_ids.size) fields.charges = 'Deactivate existing charges to remove them from new purchases.';
+  if (Object.keys(fields).length) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: fields.charges || 'Check the highlighted fields.', fields } });
+  }
+
+  const values = {
+    name_en, name_so, code,
+    currency: 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id,
+  };
+  let city;
+  try {
+    if (before) {
+      city = await City.findOneAndUpdate({ _id: id, procurement_revision: body.revision },
+        { $set: values, $inc: { procurement_revision: 1 } }, { returnDocument: 'after', runValidators: true }).lean();
+      if (!city) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
+    } else {
+      const _id = new mongoose.Types.ObjectId();
+      city = await City.create({ _id, unique_id: `CITY-${_id.toString().toUpperCase()}`, ...values, created_by: req.admin._id });
+    }
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const field = Object.keys(error.keyPattern || {})[0] || 'code';
+    return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'A city already uses that code or name.', fields: { [field]: 'Already in use.' } } });
+  }
+  await ActivityLog.create({
+    admin_id: req.admin._id, admin_name: req.admin.name, action: before ? 'city_updated' : 'city_created', target_type: 'city',
+    target_id: city._id, before, after: values, request_id: req.id,
+  });
+  const previous_charges = new Map((before?.procurement_settings || []).map((row) => [String(row._id), row]));
+  const changes = [];
+  for (const charge of city.procurement_settings) {
+    const old = previous_charges.get(String(charge._id));
+    const fields = ['name', 'code', 'operation', 'calculation_type', 'default_amount_cents', 'default_percentage_bps', 'allow_override', 'is_required', 'is_active', 'sort_order'];
+    if (!old || fields.some((field) => old[field] !== charge[field])) {
+      let action = old ? 'city_charge_updated' : 'city_charge_added';
+      if (old?.is_active && !charge.is_active) action = 'city_charge_deactivated';
+      if (old && !old.is_active && charge.is_active) action = 'city_charge_activated';
+      changes.push({ admin_id: req.admin._id, admin_name: req.admin.name, action, target_type: 'city', target_id: city._id, before: old || null, after: charge.toObject?.() || charge, request_id: req.id });
+    }
+  }
+  if (before && before.is_active !== city.is_active) {
+    changes.push({ admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_status_changed', target_type: 'city', target_id: city._id, before: { is_active: before.is_active }, after: { is_active: city.is_active }, request_id: req.id });
+  }
+  if (changes.length) await ActivityLog.insertMany(changes);
+  return res.status(before ? 200 : 201).json({ success: true, data: { id: city._id } });
+}
+
+export async function update_city_status(req, res) {
+  const id = String(req.body?.id || '');
+  const value = String(req.body?.is_active);
+  if (!mongoose.isValidObjectId(id) || !['true', 'false'].includes(value)) {
+    return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Choose a valid city and status.' } });
+  }
+  const is_active = value === 'true';
+  const before = await City.findOneAndUpdate({ _id: id, is_active: !is_active },
+    { $set: { is_active, updated_by: req.admin._id }, $inc: { procurement_revision: 1 } }).select('is_active').lean();
+  if (!before) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'City unavailable or already has this status.' } });
+  await ActivityLog.create({
+    admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_status_changed', target_type: 'city',
+    target_id: id, before: { is_active: before.is_active }, after: { is_active }, request_id: req.id,
+  });
+  return res.json({ success: true });
+}
+
