@@ -4,7 +4,8 @@
   <div class="form_alert alert alert-danger d-none" role="alert"></div>
   <% if (city) { %><input type="hidden" name="id" value="<%= city._id %>"><input type="hidden" name="revision" value="<%= city.procurement_revision %>"><% } %>
   <fieldset class="origin-panel" <%= details ? 'disabled' : '' %>>
-    <div class="row g-3">
+    <%- include('../partials/geography_fields', { column: 'col-md-4', country_id: city ? city.country_id : admin.country_id, region_id: city ? city.region_id : admin.region_id, locked: Boolean(city) || !admin.can_view_all_regions }) %>
+    <div class="row g-3 mt-0">
       <% for (const [name, label, limit, value] of [
         ['name_en', 'English name', 100, city?.name_en], ['name_so', 'Somali name', 100, city?.name_so],
         ['code', 'City code', 20, city?.code], ['timezone', 'Time zone', 100, city?.timezone || timezone],

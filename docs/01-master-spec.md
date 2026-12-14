@@ -17,7 +17,7 @@ decisions; use explicitly labelled sandbox adapters, never fake successful produ
 
 - Node.js / Express, JavaScript ES modules, MongoDB Atlas / Mongoose, EJS / Bootstrap 5 / jQuery AJAX.
 - Single repository, two Express processes and one background worker. Admin `:3001`; customer + provider API `:3002` (configurable).
-- Admin type 0 = full business access; type 1 = role menu grants + explicit individual overrides.
+- Admin access uses two types with global or regional geography. Sub Admins also need individual menu grants.
 - Database-driven sidebar; every route enforces authorization independently. Redis session idle expiry 900 s, secure HTTP-only cookie, CSRF, session revocation on permission change. Never trust client permissions.
 - Shared services own stock, prices, orders, payments; controllers are thin. **No floating-point money**: integer cents, integer grams/pieces; convert at boundaries. Mongo transactions for atomic inventory/order changes; durable idempotency keys and unique indexes.
 - Single warehouse initially, one selling unit per SKU; batch tracking, quality review, expiry/wastage, FEFO picking. Do not reserve months of stock for recurring schedules.
@@ -100,45 +100,17 @@ helmet, express-session/connect-redis, express-rate-limit, a validation library,
 
 ## 04. Administration, authentication and dynamic menus
 
-> **Revised 2026-12-07 (founder, Day 03):** no roles, role collection, permission registry or deny overrides. Type 0 =
-> Admin (all active menus); type 1 = Sub Admin with individually assigned menus only (`url_array` visible menus,
-> `additional_url_array` hidden menus, both menu ObjectIds). Audit log collection is `activity_logs`. Where this
-> section mentions roles, permission keys or `denied_menu_ids`, the revision wins (see decision log).
+**Revised 2026-12-13 for Day 08.1.** ORIGIN uses two administrator types with three access levels.
 
-Type 0 sees all active menus and may perform all authorized actions (no bypass of invariants or audit). Type 1 sees
-only active pages from roles or direct grants.
+| Access | Type | Geographic scope | Menu access |
+|---|---:|---|---|
+| Global General Admin | 0 | All regions. Both assignments are null and the global access flag is true | Global and regional functions |
+| Regional Admin | 0 | One active country and region | Regional operations, shared catalog reads, and management of Sub Admins in the assigned region |
+| Sub Admin | 1 | One active country and region. Global access is false | Individual visible and hidden menu grants |
 
-Collections: `admins`, `roles`, `menus`, `permissions`, `admin_sessions`, `audit_logs`.
-- **admins**: `email_normalized` unique, `password_hash`, `type` 0/1, `role_ids`, `url_array`, `additional_url_array`, `denied_menu_ids`, `permission_overrides {key: boolean}`, `is_active`, `auth_version`, `permission_version`, `last_login_at`.
-- **roles**: `name` unique, `menu_ids`, `permission_keys`, `status`, `version`.
-- **menus**: `key` unique, `title_en`, `title_so`, `parent_menu` nullable, `url` nullable, `icon` (allowlisted), `sort_order`, `status` 0/1; groups vs leaf routes; reject cycles and unsafe URLs.
-- **permissions**: `key` unique, `description`, `module`, `status`.
+MongoDB is authoritative for admin assignments and menu grants. Authentication refreshes them on each protected request. Redis retains the 15-minute idle timeout and stores a permission snapshot. A missing or invalid assignment denies access. Sub Admins need both geographic access and the corresponding menu grant. Global mutations cover country and region definitions, the shared catalog, and menu definitions.
 
-Effective menu = active union of role grants + `url_array` + `additional_url_array` − `denied_menu_ids`. Ancestors
-included for navigation; an inactive ancestor hides descendants and blocks access. Effective permissions = active role
-grants with individual boolean overrides; default deny. General admin bypasses only these permission checks.
-Session stores userid, type, role_ids, session generation, permission_version, menu_array, additional_urls, effective
-permission keys. Never accept a URL or ID from a request as authorization. Map route constants → stable menu keys and
-operation permission keys; GET and mutations both protected; hidden/AJAX routes inherit a documented module
-permission. Type 1 cannot change own grants or elevate. Protect the last active general admin. Bootstrap first admin
-by one-time CLI seed with securely supplied secret; no default password.
-
-Login: validate normalized email; rate limit by IP/account; Argon2id or bcrypt; generic invalid-credentials message;
-regenerate session ID; load grants; redirect to allowed dashboard. `RedisStore({client, ttl: 900})`; cookie
-`maxAge 900000`, `rolling: true`, `resave: false`, `saveUninitialized: false`, `httpOnly`, `secure` in production,
-`sameSite: 'lax'`, trust proxy for the real Nginx hop. Test idle expiry. Distinct cookie name. Logout destroys
-session and clears cookie; Redis outage fails closed. CSRF on all state changes incl. AJAX and login. Escaped EJS
-output; allowlisted redirects/menu paths; no GET mutation; rate-limit privileged endpoints.
-
-Every protected request: verify active admin and current auth/permission version; reject revoked sessions.
-Role changes, menu disable and password reset revoke affected sessions. Middleware order:
-authenticate → authorize route → authorize action → validate → controller → service → audit. Menu tree from
-`res.locals`, never client-supplied. Audit: actor, action, target, timestamp, request ID, sanitized before/after,
-outcome; never passwords, tokens, OTP, payment secrets. Append-only.
-
-Pages: Login, Dashboard, Administration / Admins / Roles / Menus / Permission Registry / Audit Logs. Tests:
-general/restricted access, direct URL, AJAX, role revocation, disabled account, CSRF, session fixation, idle timeout.
-**Gate before business modules.**
+Mandatory geography predicates apply to scoped reads, writes, counts, searches, lists and aggregations. Record-specific links submit validated IDs with CSRF-protected POST forms. Administrator updates and password resets are protected by the same geography and target checks. A transaction serializes removal of global access and protects the last active Global General Admin. Audit entries preserve the actor, affected record and sanitized values. System-wide and ambiguous historical audit entries stay global.
 
 ## 05. Product catalog, units and pricing
 
@@ -164,7 +136,7 @@ One selling unit per product; inventory base unit = grams for KG, integer count 
 `increment_qty_base`, active, retail/recurring/B2B eligibility, `low_stock_threshold_base`, storage guidance.
 Don't change base unit after history without migration. Deactivate, never delete.
 Examples (not market prices): mango $0.50/piece step 1; potato $1/kg step 500 g.
-ORIGIN operates by city. Categories, units and the product catalog are global. A single product can have separate retail and wholesale prices in each city. Warehouses reference their operating city, which storage zones inherit.
+Categories, units and products are globally shared. Regional staff can read the catalog and manage authorized prices in their assigned cities. Retail and wholesale prices stay city-specific and inherit geographic scope from their city.
 
 Prices: retail/wholesale/contract, `city_id`, `effective_from`, USD, author, reason; history kept. With Day 07, effective-time indexes and serialized writes enforce the city-specific timeline. Missing city prices display as Not Set. Precedence
 contract > approved wholesale > retail; no overlapping active intervals per scope. Server re-quotes; integer cents per
@@ -176,6 +148,14 @@ key (not arbitrary URL). Permissions: `can_create_product`, `can_edit_product`, 
 **Acceptance:** 3 mangoes = $1.50; 1.5 kg potatoes = $1.50; reject fractional pieces/invalid increments; inactive hidden.
 
 ## 06. Cities, procurement and warehouse
+
+Country → Operational Region → City → Warehouse → Storage Zone → Inventory Batch. Operational regions reflect ORIGIN business territories. Administrators configure countries and regions with independent `CTR-N` and `REG-N` identifiers. Cities retain their existing configuration. Warehouses, zones, prices, purchases, receipts, batches, and movements inherit country and region from validated parents. Suppliers can serve multiple regions through their assigned cities. Regional administrators manage their own assignments, and global administrators manage shared supplier master information.
+
+Regional indexes start with `region_id` for operational queries and audit history. Existing price, purchase, stock, and inventory identifiers and uniqueness rules remain in use. The geographic migration uses explicit mappings and preserves document identifiers, quantities, monetary values, and history.
+
+### Future distribution
+
+Distribution will use configurable source and destination countries, regions, cities, and warehouses. A distribution order will identify requested products and allocated inventory batches, then record dispatched, in-transit, received, damaged, and missing quantities. The module will track transportation expense, carried acquisition cost, additional landed costs, authorization at both ends, and reconciliation. In-transit stock is unavailable for sale. Internal transfers have their own operational and accounting references. Expansion into additional countries will require country-specific currency, customs, tax, and compliance design.
 
 Each city starts with an empty embedded storage types list. Administrators enter a name and active status for each type when saving the city. Names are unique within a city. Storage zones reference the selected type’s ObjectId. Storage zone forms load active types for the selected warehouse’s city. Existing zones retain a disabled type, and a referenced type cannot be removed.
 

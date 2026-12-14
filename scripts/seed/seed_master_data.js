@@ -6,6 +6,8 @@ import { Warehouse } from '../../shared/models/warehouse.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Product } from '../../shared/models/product.js';
 import { City } from '../../shared/models/city.js';
+import { Country } from '../../shared/models/country.js';
+import { Region } from '../../shared/models/region.js';
 import { Supplier } from '../../shared/models/supplier.js';
 import { PurchaseOrder } from '../../shared/models/purchase_order.js';
 import { StockReceipt } from '../../shared/models/stock_receipt.js';
@@ -24,9 +26,14 @@ const units = [
   { name_en: 'Kilogram', name_so: 'Kiilo', code: 'KG', unit_type: 'WEIGHT', allow_decimal: true, base_unit: 'gram', conversion_factor: 1000 },
 ];
 
-export async function seed_master_data() {
+async function create_master_indexes() {
   await Promise.all([Category.createIndexes(), Unit.createIndexes(), Warehouse.createIndexes(), StorageZone.createIndexes(), Product.createIndexes(), ProductPrice.createIndexes(), City.createIndexes(), Supplier.createIndexes(), PurchaseOrder.createIndexes()]);
   await Promise.all([StockReceipt.createIndexes(), InventoryBatch.createIndexes(), StockMovement.createIndexes()]);
+  await Promise.all([Country.createIndexes(), Region.createIndexes()]);
+}
+
+export async function seed_master_data() {
+  await create_master_indexes();
   const options = { upsert: true, includeResultMetadata: true };
   let created = 0;
 
@@ -55,8 +62,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const { get_config } = await import('../../shared/config/env.js');
   await mongoose.connect(get_config().MONGO_URI, { serverSelectionTimeoutMS: 10_000, autoIndex: false });
   try {
-    const { created, total } = await seed_master_data();
-    console.log(`Master data: ${created} created, ${total - created} already present.`);
+    if (process.argv.includes('--indexes-only')) {
+      await create_master_indexes();
+      console.log('Master data indexes ready.');
+    } else {
+      const { created, total } = await seed_master_data();
+      console.log(`Master data: ${created} created, ${total - created} already present.`);
+    }
   } finally {
     await mongoose.disconnect();
   }

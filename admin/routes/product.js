@@ -17,9 +17,7 @@ export default function (app) {
 
   app.route('/edit_product').post(edit_product);
 
-  app.route('/product_details')
-    .get(product_details)
-    .post(product_details);
+  app.route('/product_details').post(product_details);
 
   app.route('/save_product_details').post(save_product_details);
 

@@ -54,13 +54,13 @@
                 <td><%= row.name %><% if (String(row._id) === String(admin._id)) { %> <span class="badge text-bg-light">You</span><% } %></td>
                 <td><%= row.email_normalized %></td>
                 <td><%= row.phone || '—' %></td>
-                <td><%= row.type === 0 ? 'Admin' : 'Sub Admin' %></td>
+                <td><%= row.type === 0 ? (row.can_view_all_regions ? 'Global Admin' : 'Regional Admin') : 'Sub Admin' %></td>
                 <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
                 <td class="text-nowrap"><%= format_date(row.last_login_at) %></td>
                 <td><%= row.type === 0 ? 'All menus' : `${grants.length} menu${grants.length === 1 ? '' : 's'}` %></td>
                 <td class="text-nowrap"><%= format_date(row.created_at) %></td>
                 <td>
-                  <div class="dropdown">
+                  <% if (admin.can_view_all_regions || row.type === 1) { %><div class="dropdown">
                     <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
                     <ul class="dropdown-menu dropdown-menu-end">
                       <li>
@@ -70,14 +70,14 @@
                           <button type="submit" class="dropdown-item">Edit</button>
                         </form>
                       </li>
-                      <% if (row.type === 1) { %>
+                      <% if (row.type === 1 && admin.can_view_all_regions) { %>
                         <li><button type="button" class="dropdown-item js_view_permissions" data-name="<%= row.name %>" data-ids="<%= grants.join(',') %>">View permissions</button></li>
                       <% } %>
                       <li><button type="button" class="dropdown-item js_reset_password" data-id="<%= row._id %>" data-name="<%= row.name %>">Reset password</button></li>
                       <li><hr class="dropdown-divider"></li>
                       <li><button type="button" class="dropdown-item js_post_action" data-url="/update_admin_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= row.is_active ? 'false' : 'true' %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li>
                     </ul>
-                  </div>
+                  </div><% } else { %>?<% } %>
                 </td>
               </tr>
             <% }) %>

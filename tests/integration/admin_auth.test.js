@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { setTimeout as wait } from 'node:timers/promises';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
@@ -42,6 +43,7 @@ async function login(agent, email, login_password = password) {
 before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/, 'tests must run against a *_test database');
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15_000, autoIndex: false });
+  const geography = await test_geography();
   await Promise.all([Admin.deleteMany({}), Menu.deleteMany({})]);
   await Admin.createIndexes();
 
@@ -58,8 +60,8 @@ before(async () => {
 
   const hashed = createHash('md5').update(password).digest('hex');
   await Admin.create([
-    { name: 'General Admin', email_normalized: general_email, password: hashed, type: 0 },
-    { name: 'Restricted Admin', email_normalized: restricted_email, password: hashed, type: 1, url_array: [products._id, payments._id, reports._id] },
+    { name: 'General Admin', email_normalized: general_email, password: hashed, type: 0, can_view_all_regions: true },
+    { name: 'Restricted Admin', email_normalized: restricted_email, password: hashed, type: 1, ...geography, url_array: [products._id, payments._id, reports._id] },
   ]);
 });
 

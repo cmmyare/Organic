@@ -13,9 +13,10 @@
       <div class="col-6 col-md-3"><label class="form-label small mb-1" for="<%= name %>"><%= label %></label>
         <input type="date" class="form-control form-control-sm" id="<%= name %>" name="<%= name %>" value="<%= filters[name] %>"></div>
     <% } %>
-    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en]), selected: filters.city_id }) %>
+    <%- include('../partials/geography_filters') %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
     <% if (!history) { %><%- include('../partials/list_select', { name: 'supplier_id', label: 'Supplier', empty: 'All', options: suppliers.map((row) => [row._id, row.name]), selected: filters.supplier_id }) %><% } %>
-    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name]), selected: filters.warehouse_id }) %>
+    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name, row.city_id, row.country_id, row.region_id]), selected: filters.warehouse_id }) %>
     <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: purchase_statuses.entries(), selected: filters.status }) %>
   </div>
   <%- include('../partials/pagination', { post_pagination: history }) %>

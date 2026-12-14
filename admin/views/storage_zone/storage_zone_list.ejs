@@ -22,7 +22,7 @@
           <select class="form-select form-select-sm" id="warehouse_id" name="warehouse_id">
             <option value="">All</option>
             <% warehouses.forEach((item) => { %>
-              <option value="<%= item._id %>" <%= filters.warehouse_id === String(item._id) ? 'selected' : '' %>><%= `${item.name} (${item.code})` %></option>
+              <option value="<%= item._id %>" data-parent-id="<%= item.city_id %>" data-city-id="<%= item.country_id %>" data-region-id="<%= item.region_id %>" <%= filters.warehouse_id === String(item._id) ? 'selected' : '' %>><%= `${item.name} (${item.code})` %></option>
             <% }) %>
           </select>
         </div>
@@ -43,6 +43,8 @@
             <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
           </select>
         </div>
+        <%- include('../partials/geography_filters') %>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All Cities', options: city_options.map(row => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/storage_zone_list' }) %>
     </form>

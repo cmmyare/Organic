@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 import { charge_operations, charge_methods, purchase_statuses } from '../constants/procurement.js';
 
 const object_id = mongoose.Schema.Types.ObjectId;
@@ -78,5 +79,6 @@ purchase_order_schema.index({ purchase_date: -1, _id: -1 });
 purchase_order_schema.index({ city_id: 1, purchase_date: -1 });
 purchase_order_schema.index({ supplier_id: 1, purchase_date: -1 });
 
+purchase_order_schema.plugin(regional_scope, { index: { purchase_date: -1, _id: -1 } });
 export const PurchaseOrder = mongoose.model('purchase_order', purchase_order_schema);
 

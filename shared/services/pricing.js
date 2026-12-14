@@ -5,7 +5,7 @@ export const price_types = ['RETAIL', 'WHOLESALE'];
 
 export async function get_current_prices(product_ids, at = new Date(), city_id = undefined) {
   if (!product_ids.length) return {};
-  if (city_id === undefined) city_id = (await City.findOne({ code: 'MGQ' }).select('_id').lean())?._id;
+  if (city_id === undefined) city_id = (await City.findOne({ is_active: true }).sort({ name_en: 1, _id: 1 }).select('_id').lean())?._id;
   if (!city_id) return {};
   const rows = await ProductPrice.find({
     product_id: { $in: product_ids }, city_id,

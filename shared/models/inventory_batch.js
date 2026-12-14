@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 
 export const batch_quality_statuses = ['Accepted', 'On Hold'];
 export const batch_statuses = ['Active', 'Depleted', 'Closed'];
@@ -40,4 +41,5 @@ inventory_batch_schema.index({ storage_zone_id: 1, received_at: -1 });
 inventory_batch_schema.index({ product_id: 1 });
 inventory_batch_schema.index({ received_at: -1, _id: -1 });
 
+inventory_batch_schema.plugin(regional_scope, { index: { warehouse_id: 1, product_id: 1 } });
 export const InventoryBatch = mongoose.model('inventory_batch', inventory_batch_schema);

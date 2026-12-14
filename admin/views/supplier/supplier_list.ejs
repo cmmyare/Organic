@@ -25,8 +25,8 @@
           <div class="dropdown">
             <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
             <ul class="dropdown-menu dropdown-menu-end">
-              <% if (can('/supplier_details')) { %><li><a class="dropdown-item" href="/supplier_details?id=<%= row._id %>">View Details</a></li><% } %>
-              <% if (can('/edit_supplier')) { %><li><a class="dropdown-item" href="/edit_supplier?id=<%= row._id %>">Edit</a></li><% } %>
+              <% if (can('/supplier_details')) { %><li><form method="post" action="/supplier_details"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= row._id %>"><button class="dropdown-item" type="submit">View Details</button></form></li><% } %>
+              <% if (can('/edit_supplier')) { %><li><form method="post" action="/edit_supplier"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= row._id %>"><button class="dropdown-item" type="submit">Edit</button></form></li><% } %>
               <% if (can('/supplier_purchase_history')) { %><li><form method="post" action="/supplier_purchase_history">
                 <input type="hidden" name="_csrf" value="<%= csrf_token %>">
                 <input type="hidden" name="supplier_id" value="<%= row._id %>">

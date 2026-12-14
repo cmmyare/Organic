@@ -6,8 +6,9 @@
   <div class="row g-2">
     <%- include('../partials/list_search') %>
     <% if (!overview) { %><%- include('../partials/receiving_dates') %><% } %>
-    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en]), selected: filters.city_id }) %>
-    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name, row.city_id]), selected: filters.warehouse_id }) %>
+    <%- include('../partials/geography_filters') %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
+    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name, row.city_id, row.country_id, row.region_id]), selected: filters.warehouse_id }) %>
     <% if (!overview) { %>
       <%- include('../partials/list_select', { name: 'storage_zone_id', label: 'Storage Zone', empty: 'All', options: zones.map((row) => [row._id, row.name, row.warehouse_id, warehouse_cities.get(String(row.warehouse_id))]), selected: filters.storage_zone_id }) %>
     <% } %>

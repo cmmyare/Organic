@@ -2,8 +2,8 @@
   <label class="form-label small mb-1" for="<%= name %>"><%= label %></label>
   <select class="form-select form-select-sm" id="<%= name %>" name="<%= name %>">
     <option value=""><%= empty %></option>
-    <% for (const [value, text, parent_id, city_id] of options) { %>
-      <option value="<%= value %>"<% if (parent_id) { %> data-parent-id="<%= parent_id %>"<% } %><% if (city_id) { %> data-city-id="<%= city_id %>"<% } %> <%= String(value) === selected ? 'selected' : '' %>><%= text %></option>
+    <% for (const [value, text, parent_id, city_id, region_id] of options) { %>
+      <option value="<%= value %>"<% if (parent_id) { %> data-parent-id="<%= parent_id %>"<% } %><% if (city_id) { %> data-city-id="<%= city_id %>"<% } %><% if (region_id) { %> data-region-id="<%= region_id %>"<% } %> <%= String(value) === selected ? 'selected' : '' %>><%= text %></option>
     <% } %>
   </select>
 </div>

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_context, regional_fields } from '../../shared/utils/regional_scope.js';
 import { City } from '../../shared/models/city.js';
 import { Supplier } from '../../shared/models/supplier.js';
 import { ActivityLog } from '../../shared/models/activity_log.js';
@@ -22,7 +23,10 @@ export async function list_supplier(req, res) {
   }
   if (status) filter.is_active = status === '1';
   if (supplier_type) filter.supplier_type = Number(supplier_type);
-  if (city_id) filter.city_ids = city_id;
+  if (city_id) {
+    if (await City.exists({ _id: city_id })) filter.city_ids = city_id;
+    else filter._id = { $exists: false };
+  }
   const [suppliers, total, cities] = await Promise.all([
     Supplier.find(filter).select('unique_id name supplier_type contact_name phone location is_active created_at')
       .sort({ name: 1, _id: 1 }).skip((page - 1) * 20).limit(20).lean(),
@@ -35,12 +39,14 @@ export async function list_supplier(req, res) {
 export async function supplier_form(req, res) {
   const editing = req.path !== '/add_supplier';
   const details = req.path === '/supplier_details';
-  const id = String(req.query.id || '');
+  const id = String(req.body?.id ?? '');
   const supplier = editing && mongoose.isValidObjectId(id) ? await Supplier.findById(id).lean() : null;
   if (editing && !supplier) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Supplier not found.' });
   const cities = await City.find({ $or: [{ is_active: true }, { _id: { $in: supplier?.city_ids || [] } }] }).select('name_en is_active').sort({ name_en: 1 }).lean();
   const title = details ? `Supplier Details — ${supplier.name}` : supplier ? `Edit Supplier — ${supplier.name}` : 'Add Supplier';
-  return res.render('supplier/supplier_form', { title, active_url: '/supplier_list', supplier, details, cities, supplier_types, use_select2: true });
+  const visible_cities = new Set(cities.map(city => String(city._id)));
+  const shared = !req.admin.can_view_all_regions && (supplier?.city_ids ?? []).some(city => !visible_cities.has(String(city)));
+  return res.render('supplier/supplier_form', { title, shared, active_url: '/supplier_list', supplier, details, cities, supplier_types, use_select2: true });
 }
 
 export async function save_supplier(req, res) {
@@ -75,9 +81,17 @@ export async function save_supplier(req, res) {
   if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) fields.email = 'Enter a valid email address.';
   if (!valid_code(body.supplier_type, supplier_types)) fields.supplier_type = 'Choose a supplier type.';
   if (typeof values.is_active !== 'boolean') fields.is_active = 'Choose an active status.';
+  const scope = regional_context.getStore();
+  const scoped_cities = new Set((scope.city_ids ?? []).map(String));
+  const outside = scope.global ? [] : (before?.city_ids ?? []).filter(city => !scoped_cities.has(String(city)));
+  if (outside.length) {
+    for (const field of ['name', 'supplier_type', 'contact_name', 'phone', 'email', 'location', 'address', 'notes', 'is_active']) {
+      if ((values[field] ?? '') !== (before[field] ?? '')) fields[field] = 'Only a global administrator can edit shared supplier details.';
+    }
+  }
   if (!fields.city_ids) {
-    if (!city_ids.size) fields.city_ids = 'Choose at least one supply city.';
-    else if (city_ids.size > 100) fields.city_ids = 'Choose at most 100 supply cities.';
+    if (!city_ids.size && !outside.length) fields.city_ids = 'Choose at least one supply city.';
+    else if (city_ids.size + outside.length > 100) fields.city_ids = 'Choose at most 100 supply cities.';
     else {
       const available = await City.countDocuments({ _id: { $in: values.city_ids },
         $or: [{ is_active: true }, { _id: { $in: before?.city_ids ?? [] } }] });
@@ -87,6 +101,8 @@ export async function save_supplier(req, res) {
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: fields.city_ids || 'Check the highlighted fields.', fields } });
   }
+  const local_values = { ...values };
+  values.city_ids = [...values.city_ids, ...outside];
   let supplier_id = id;
   if (before) {
     const result = await Supplier.updateOne({ _id: id, updated_at: before.updated_at }, { $set: values }, { runValidators: true });
@@ -97,12 +113,14 @@ export async function save_supplier(req, res) {
   }
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: before ? 'supplier_updated' : 'supplier_created',
-    target_type: 'supplier', target_id: supplier_id, before, after: values, request_id: req.id,
+    target_type: 'supplier', target_id: supplier_id,
+    before: before && { ...before, city_ids: scope.global ? before.city_ids : before.city_ids.filter(city => scoped_cities.has(String(city))) },
+    after: local_values, request_id: req.id, ...regional_fields(req.admin),
   });
   if (before && before.is_active !== values.is_active) {
     await ActivityLog.create({
       admin_id: req.admin._id, admin_name: req.admin.name, action: 'supplier_status_changed', target_type: 'supplier', target_id: supplier_id,
-      before: { is_active: before.is_active }, after: { is_active: values.is_active }, request_id: req.id,
+      before: { is_active: before.is_active }, after: { is_active: values.is_active }, request_id: req.id, ...regional_fields(req.admin),
     });
   }
   return res.status(before ? 200 : 201).json({ success: true, data: { id: supplier_id } });
@@ -115,12 +133,15 @@ export async function update_supplier_status(req, res) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Choose a valid supplier and status.' } });
   }
   const is_active = value === 'true';
-  const before = await Supplier.findOneAndUpdate({ _id: id, is_active: !is_active },
+  const filter = { _id: id, is_active: !is_active };
+  const scope = regional_context.getStore();
+  if (!scope.global) filter.city_ids = { $not: { $elemMatch: { $nin: scope.city_ids } } };
+  const before = await Supplier.findOneAndUpdate(filter,
     { $set: { is_active, updated_by: req.admin._id } }).select('is_active').lean();
   if (!before) return res.status(409).json({ success: false, error: { code: 'SUPPLIER_CHANGED', message: 'Supplier unavailable or already has this status.' } });
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'supplier_status_changed', target_type: 'supplier',
-    target_id: id, before: { is_active: before.is_active }, after: { is_active }, request_id: req.id,
+    target_id: id, before: { is_active: before.is_active }, after: { is_active }, request_id: req.id, ...regional_fields(req.admin),
   });
   return res.json({ success: true });
 }

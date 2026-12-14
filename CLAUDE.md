@@ -75,7 +75,7 @@ required. Develop progressively according to the approved daily work plan.**
   unit's base unit (grams for WEIGHT, pieces for COUNT). Units: COUNT ⇒ base `piece`, no decimals; WEIGHT ⇒ base
   `gram`; `conversion_factor` = base units per selling unit. `app.locals.format_qty` (display-only) shows the selling
   unit: 500 g of a KG product = "0.5 KG". A product's selling unit cannot change once it has prices.
-- Cities define operational settings and warehouse eligibility. Categories, units and products remain global. Suppliers list operating cities separately from their physical location.
+- Country → Operational Region → City → Warehouse → Storage Zone → Inventory Batch. Countries and regions come from admin configuration. Derive operational country and region fields from validated parents. A city's assigned geography changes only through an approved migration. Categories, units and products remain global. Prices remain city-specific. Suppliers can serve cities in multiple regions, and only global admins can modify shared supplier master data.
 - Each city starts with an empty embedded `storage_types` array. Admins add names and set active status on the city form. Storage zones reference the type’s ObjectId. Disabling a type blocks new assignments, and types used by existing zones can only be disabled. Warehouse and storage zone codes use independent atomic MongoDB counters and the formats `WRH-N` and `STR-N`.
 - Nodemon runs only in development. Admin watches `admin/` and `shared/`, including EJS and CSS. The API watches `app/` and `shared/`. Normal development shutdown uses `SIGTERM`.
 - Prices (`product_prices`): one row per product × city × `price_type` (RETAIL, WHOLESALE; CONTRACT later) × validity
@@ -115,13 +115,9 @@ required. Develop progressively according to the approved daily work plan.**
   `{head,topbar,sidebar,foot,pagination,layout_start,layout_end}.ejs`. `public/js/theme.js` (in `<head>`) applies the
   saved light/dark theme and sidebar state from localStorage. Forms post a hidden
   `_csrf` field, jQuery AJAX sends `X-CSRF-Token`; all page JS lives in `public/js/admin.js` (CSP: no inline scripts).
-- Admin types (no roles): 0 = Admin (all active menus); 1 = Sub Admin, only menus whose ObjectIds are in `url_array`
-  (visible menus) or `additional_url_array` (hidden menus). MongoDB is the authority: admin + active menus are
-  re-read on every protected request; the session keeps only a snapshot. Access = granted, active menu `url` (exact
-  or sub-path) or an `action_routes` entry; anything else is 403 for a Sub Admin (default deny). An inactive parent
-  hides and blocks its children. Admin/menu management is type 0 only. Never hardcode business menus in the sidebar.
+- Type 0 is Global General Admin only when `can_view_all_regions` is true and both geography references are null. A Regional Admin is type 0 with a valid active assigned country and region. They manage that region's business records and Sub Admins. Type 1 is a Sub Admin with the same geographical restrictions plus visible and hidden menu grants. Global-only mutations cover catalog, geographic definitions and menus. Authentication reloads MongoDB permissions on each request and rejects missing or inactive assignments. The session stores a snapshot. Apply mandatory geographical predicates before pagination or aggregation through the shared model middleware. Record pages use hidden-ID POST forms with CSRF.
 - Every admin/menu/master-data/product/price change writes an `activity_logs` entry (actor, action, target, before/after, request ID); never
-  passwords, hashes, tokens or session data. The last active type 0 admin cannot be deactivated or demoted.
+  passwords, hashes, tokens or session data. A transactional guard protects the last active Global General Admin.
 - `shared/models/` — `admin.js`, `menu.js`, `activity_log.js`, `category.js`, `unit.js`, `warehouse.js`,
   `storage_zone.js`, `product.js`, `product_price.js`, `city.js`, `supplier.js` and `purchase_order.js`. `shared/services/pricing.js` — `get_current_prices`,
   `calculate_line_total_cents`. `scripts/seed/seed_admin.js` — one-time first type 0
@@ -142,5 +138,6 @@ required. Develop progressively according to the approved daily work plan.**
 - `npm run seed:master_data` (idempotent: Mogadishu, Fruits, Vegetables, PCS, KG and business indexes)
 - `npm run storage:migrate` previews conversion of saved city storage types and legacy zone references to ObjectIds. `--codes` previews the separate legacy renumbering.
 - `npm run city:backfill` reports legacy warehouse and price records and old global price indexes. See the README for rollout flags.
+- `npm run regions:migrate` reports geography and relationships. Existing global bootstrap and city-to-region assignments require an approved manifest and an explicit apply. See the README for the rollout order.
 - `npm test` · `npm run lint` (DB tests use `TEST_MONGO_URI` or the `organic_test` database, never `organic`; test
   files run one at a time because they share that database)

@@ -15,6 +15,23 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-13 · Day 08.1 country, region and regional administration
+
+Implemented Country and Operational Region management, geography-aware city and admin forms, and regional authorization for suppliers, warehouses, zones, pricing, purchases, receiving, inventory, and audit history. Geographic assignments use validated parents. Regional administrators can manage their own Sub Admins. Only Global General Admins manage geographic definitions, global menus, and catalog structure.
+
+### Files and indexes
+
+- Added `shared/models/country.js`, `shared/models/region.js` and `shared/utils/regional_scope.js`. Country indexes enforce unique country codes, public IDs and names. Region indexes enforce unique public IDs and country-scoped codes and names.
+- Updated the Admin, City, Warehouse, Storage Zone, Product Price, Purchase Order, Stock Receipt, Inventory Batch, Stock Movement, Supplier, and Activity Log models. Supplier access uses its existing supply cities. Operational indexes start with region and follow the list's principal sort or location key.
+- Added `admin/controllers/geography_controller.js`, `admin/routes/geography.js`, `admin/middleware/geography.js`, the Country and Region views under `admin/views/geography/`, and the shared geography form and filter partials. Updated auth, admin forms, business controllers and list views, and the admin browser script. Added hidden-ID POST navigation for city, supplier, product detail and price editor forms.
+- Updated menu, first-admin and index seeding. Added `scripts/seed/migrate_regions.js` and `regions:migrate`. Added `tests/integration/regional.test.js` and a shared integration geography fixture. Updated existing integration fixtures for required geographic assignments.
+
+### Existing database review
+
+The read-only inspection of `organic` found zero countries and regions, two cities, one active type-0 administrator, two warehouses, five zones, one supplier, two product prices, one purchase, one stock receipt, one batch, one stock movement, and 43 activity logs. WRH-1 belongs to Mogadishu and WRH-2 belongs to Gaalkacyo. Explicitly approve `admin@origin.com` for global bootstrap and approve a region for each city. Both existing prices lack a city reference and require separate confirmation. Global or ambiguous historical audit records stay global. Development data, menus, and assignments await the approved rollout.
+
+The baseline passed 107 tests. The completed suite passed all 110 tests, including cross-region requests, dropdowns, shared suppliers, receiving, and session revocation. Lint and diff checks passed. Chrome verified dependent location dropdowns, global and regional administrator forms, hidden-ID POST details, and Stock Overview isolation. Applying the migration twice on an isolated copy verified that operational IDs, quantities, money, and source references were preserved and that the second apply made no changes. Day 09 awaits rollout review.
+
 ## 2026-12-11 · Day 08 stock receiving and inventory
 
 **Status: Complete.** The six Day 08 menus and three collection index sets were installed and verified on the configured `organic` development database. Receipt transactions were exercised on an isolated MongoDB replica set.

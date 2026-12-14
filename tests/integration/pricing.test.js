@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
@@ -75,18 +76,20 @@ function assert_contiguous(rows, label) {
 before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/, 'tests must run against a *_test database');
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15_000, autoIndex: false });
+  const geography = await test_geography();
   await Promise.all(models.map((model) => model.deleteMany({})));
   await Promise.all(models.map((model) => model.syncIndexes()));
   await seed_menus();
   await seed_master_data();
+  await City.updateMany({}, { $set: geography });
   ids.city = String((await City.findOne({ code: 'MGQ' }).lean())._id);
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = menu._id;
   const hashed = createHash('md5').update(password).digest('hex');
   await Admin.create([
-    { name: 'Price Owner', email_normalized: emails.owner, password: hashed, type: 0 },
-    { name: 'Product Viewer', email_normalized: emails.viewer, password: hashed, type: 1, url_array: [ids['/product_list']] },
-    { name: 'Price Viewer', email_normalized: emails.price_viewer, password: hashed, type: 1, url_array: [ids['/product_price_list']], additional_url_array: [ids['/product_price_history']] },
-    { name: 'Pricer', email_normalized: emails.pricer, password: hashed, type: 1, url_array: [ids['/product_price_list']], additional_url_array: [ids['/update_product_price']] },
+    { name: 'Price Owner', email_normalized: emails.owner, password: hashed, type: 0, can_view_all_regions: true },
+    { name: 'Product Viewer', email_normalized: emails.viewer, password: hashed, type: 1, ...geography, url_array: [ids['/product_list']] },
+    { name: 'Price Viewer', email_normalized: emails.price_viewer, password: hashed, type: 1, ...geography, url_array: [ids['/product_price_list']], additional_url_array: [ids['/product_price_history']] },
+    { name: 'Pricer', email_normalized: emails.pricer, password: hashed, type: 1, ...geography, url_array: [ids['/product_price_list']], additional_url_array: [ids['/update_product_price']] },
   ]);
   const fruits = await Category.findOne({ name_en: 'Fruits' }).lean();
   const vegetables = await Category.findOne({ name_en: 'Vegetables' }).lean();
@@ -122,7 +125,7 @@ test('pricing menus: Product Prices visible, Update Price and Price History hidd
 
 test('a retail price can be set without a wholesale price, stored in integer cents', async () => {
   const owner = await sign_in(emails.owner);
-  const form = await owner.agent.get(`/update_product_price?id=${ids.mango}`);
+  const form = await owner.agent.post('/update_product_price').type('form').send({ _csrf: owner.csrf, id: ids.mango });
   assert.equal(form.status, 200);
   assert.match(form.text, /New retail price \(\$ \/ PCS\)/);
   assert.match(form.text, /Not Set/);
@@ -297,7 +300,7 @@ test('viewing products does not grant price changes', async () => {
   assert.equal((await get_current_prices([ids.mango]))[ids.mango].RETAIL.amount_cents, 52, 'price unchanged');
 
   const pricer = await sign_in(emails.pricer);
-  assert.equal((await pricer.agent.get(`/update_product_price?id=${ids.potato}`)).status, 200);
+  assert.equal((await pricer.agent.post('/update_product_price').type('form').send({ _csrf: pricer.csrf, id: ids.potato })).status, 200);
   const allowed = await post_json(pricer, '/save_product_price', { product_id: ids.potato, wholesale_price: '0.85', change_reason: 'Granted change' });
   assert.equal(allowed.status, 201);
   assert.equal((await pricer.agent.get('/product_list')).status, 403, 'price grant does not open product management');

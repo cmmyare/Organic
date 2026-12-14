@@ -25,6 +25,8 @@
             <option value="0" <%= filters.status === '0' ? 'selected' : '' %>>Inactive</option>
           </select>
         </div>
+        <%- include('../partials/geography_filters') %>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All Cities', options: city_options.map(row => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/warehouse_list' }) %>
     </form>

@@ -54,7 +54,8 @@
             <option value="scheduled" <%= filters.price_status === 'scheduled' ? 'selected' : '' %>>Change scheduled</option>
           </select>
         </div>
-        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'Choose a city', options: cities.map((city) => [city._id, city.name_en + (city.is_active ? '' : ' (inactive)')]), selected: filters.city_id }) %>
+        <%- include('../partials/geography_filters') %>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'Choose a city', options: cities.map((city) => [city._id, city.name_en + (city.is_active ? '' : ' (inactive)'), city.region_id, city.country_id]), selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/product_price_list' }) %>
     </form>
@@ -89,7 +90,7 @@
                   <div class="dropdown">
                     <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
                     <ul class="dropdown-menu dropdown-menu-end">
-                      <% if (can_update) { %><li><a class="dropdown-item" href="/update_product_price?id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">Update Price</a></li><% } %>
+                      <% if (can_update) { %><li><form method="post" action="/update_product_price"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= row._id %>"><input type="hidden" name="city_id" value="<%= filters.city_id %>"><button type="submit" class="dropdown-item">Update Price</button></form></li><% } %>
                       <% if (can_history) { %><li><a class="dropdown-item" href="/product_price_history?product_id=<%= row._id %>&amp;city_id=<%= filters.city_id %>">Price History</a></li><% } %>
                     </ul>
                   </div>

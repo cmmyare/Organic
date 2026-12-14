@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 
 const object_id = mongoose.Schema.Types.ObjectId;
 const quantity = { type: Number, required: true, min: 0, validate: Number.isSafeInteger };
@@ -21,4 +22,5 @@ const stock_movement_schema = new mongoose.Schema({
 
 stock_movement_schema.index({ batch_id: 1, movement_type: 1, reference_type: 1, reference_id: 1 }, { unique: true });
 
+stock_movement_schema.plugin(regional_scope, { index: { warehouse_id: 1, created_at: -1 } });
 export const StockMovement = mongoose.model('stock_movement', stock_movement_schema);

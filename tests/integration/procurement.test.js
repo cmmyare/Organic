@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { get_config } from '../../shared/config/env.js';
 import { create_logger } from '../../shared/config/logger.js';
@@ -60,7 +61,7 @@ function charge(name, code, calculation_type, default_value, options = {}) {
 }
 
 function city_body(extra = {}) {
-  return { name_en: 'Mogadishu', name_so: 'Muqdisho', code: 'MGQ', timezone: 'Africa/Mogadishu', is_active: true, charges: [], ...extra };
+  return { name_en: 'Mogadishu', name_so: 'Muqdisho', code: 'MGQ', timezone: 'Africa/Mogadishu', is_active: true, charges: [], ...geography, ...extra };
 }
 
 async function revise_city(update) {
@@ -86,20 +87,24 @@ async function purchase_input(extra = {}) {
   };
 }
 
+let geography;
+
 before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/);
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15000, autoIndex: false });
+  geography = await test_geography();
   await Promise.all(models.map((model) => model.deleteMany({})));
   await mongoose.connection.db.collection('counters').deleteOne({ _id: 'purchase_order' });
   await seed_menus();
   await seed_master_data();
+  await City.updateMany({}, { $set: geography });
   const menus = await Menu.find({ url: { $ne: null } }).lean();
   const grant = (url) => menus.find((menu) => menu.url === url)._id;
   const hash = createHash('md5').update(password).digest('hex');
   await Admin.create([
-    { name: 'Procurement Owner', type: 0, email_normalized: owner_email, password: hash },
-    { name: 'Buyer', type: 1, email_normalized: buyer_email, password: hash, additional_url_array: [grant('/add_purchase_order')] },
-    { name: 'Reader', type: 1, email_normalized: reader_email, password: hash,
+    { name: 'Procurement Owner', type: 0, can_view_all_regions: true, email_normalized: owner_email, password: hash },
+    { name: 'Buyer', type: 1, ...geography, email_normalized: buyer_email, password: hash, additional_url_array: [grant('/add_purchase_order')] },
+    { name: 'Reader', type: 1, ...geography, email_normalized: reader_email, password: hash,
       url_array: ['/city_list', '/purchase_order_list', '/supplier_list'].map(grant), additional_url_array: [grant('/purchase_order_details')] },
   ]);
   owner = await sign_in(owner_email);
@@ -152,8 +157,8 @@ test('city pages, case-insensitive name uniqueness, numeric charge definitions a
   assert.equal(discount.default_percentage_bps, 200);
   await owner.agent.get('/city_list?q=mogadishu&status=1').expect(200).expect(/Mogadishu/);
   await owner.agent.get('/add_city').expect(200);
-  await owner.agent.get('/edit_city?id=' + ids.city).expect(200).expect(/Deduct/);
-  await owner.agent.get('/city_details?id=' + ids.city).expect(200).expect(/Supplier discount/);
+  await open_purchase_page(owner, '/edit_city', { id: ids.city }).expect(200).expect(/Deduct/);
+  await open_purchase_page(owner, '/city_details', { id: ids.city }).expect(200).expect(/Supplier discount/);
   const settings = await owner.agent.get('/get_city_procurement_settings?city_id=' + ids.other_city).expect(200);
   assert.deepEqual(settings.body.data.charges.map((entry) => entry.default_amount_cents), [500]);
   ids.other_charge = settings.body.data.charges[0]._id;
@@ -177,8 +182,8 @@ test('warehouses preserve legacy labels and suppliers separate location from ope
   assert.equal(saved.email, 'ahmed@example.test');
   assert.equal(saved.location, 'Afgooye');
   await owner.agent.get('/add_supplier').expect(200);
-  await owner.agent.get('/edit_supplier?id=' + ids.supplier).expect(200);
-  await owner.agent.get('/supplier_details?id=' + ids.supplier).expect(200).expect(/Afgooye/);
+  await open_purchase_page(owner, '/edit_supplier', { id: ids.supplier }).expect(200);
+  await open_purchase_page(owner, '/supplier_details', { id: ids.supplier }).expect(200).expect(/Afgooye/);
   await owner.agent.get('/supplier_list?city_id=' + ids.city + '&supplier_type=0').expect(200).expect(/Ahmed Farm/);
   await owner.agent.get('/add_purchase_order').expect(200);
   const settings = await owner.agent.get('/get_city_procurement_settings?city_id=' + ids.city).expect(200);
@@ -350,14 +355,14 @@ test('supplier city multiselect validates selections and preserves existing city
   const supplier = await Supplier.findById(supplier_id).lean();
   assert.deepEqual(supplier.city_ids.map(String), selected);
   for (const [city_id, name] of [[ids.city, 'Mogadishu'], [ids.other_city, 'Berbera']]) {
-    const edit = await owner.agent.get('/edit_supplier?id=' + supplier_id).expect(200);
+    const edit = await open_purchase_page(owner, '/edit_supplier', { id: supplier_id }).expect(200);
     assert.ok(edit.text.includes('<option value="' + city_id + '" selected>' + name + '</option>'));
     const settings = await owner.agent.get('/get_city_procurement_settings?city_id=' + city_id).expect(200);
     assert.ok(settings.body.data.suppliers.some((entry) => entry._id === supplier_id));
   }
 
   await post(owner, '/update_city_status', { id: ids.other_city, is_active: false }).expect(200);
-  const edit_inactive = await owner.agent.get('/edit_supplier?id=' + supplier_id).expect(200);
+  const edit_inactive = await open_purchase_page(owner, '/edit_supplier', { id: supplier_id }).expect(200);
   assert.ok(edit_inactive.text.includes('<option value="' + ids.other_city + '" selected>Berbera (inactive)</option>'));
   await post(owner, '/update_supplier_details', { ...fields, id: supplier_id, city_ids: selected }).expect(200);
   assert.deepEqual((await Supplier.findById(supplier_id).lean()).city_ids.map(String), selected);
@@ -447,6 +452,6 @@ test('pricing is resolved by city and legacy prices remain visible as unassigned
     currency: 'USD', effective_from: new Date('2020-01-01'), effective_to: new Date('2020-02-01'), change_reason: 'Old legacy price' });
   await owner.agent.get('/product_price_history?city_id=unassigned').expect(200).expect(/Old legacy price/);
   await owner.agent.get('/product_price_list?city_id=' + ids.other_city).expect(200).expect(/Not Set/);
-  await owner.agent.get('/update_product_price?id=' + ids.mango + '&city_id=' + ids.other_city).expect(200).expect(/Berbera/);
+  await open_purchase_page(owner, '/update_product_price', { id: ids.mango, city_id: ids.other_city }).expect(200).expect(/Berbera/);
 });
 

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { geography_filter, geography_options } from '../middleware/geography.js';
 import { InventoryBatch, batch_quality_statuses, batch_statuses } from '../../shared/models/inventory_batch.js';
 import { StockMovement } from '../../shared/models/stock_movement.js';
 import { StockReceipt } from '../../shared/models/stock_receipt.js';
@@ -15,10 +16,16 @@ const expiry_filters = [['valid', 'Unexpired with date'], ['expired', 'Expired']
 const date_pattern = /^\d{4}-\d{2}-\d{2}$/;
 
 function inventory_balances(now) {
+  const locations = [];
+  for (const [from, localField, as] of [['cities', 'city_id', 'city'], ['warehouses', 'warehouse_id', 'warehouse'], ['storage_zones', 'storage_zone_id', 'zone']]) {
+    locations.push({ $lookup: { from, localField, foreignField: '_id', as, let: {
+      country: { $ifNull: ['$country_id', null] }, region: { $ifNull: ['$region_id', null] },
+    }, pipeline: [{ $match: { $expr: { $and: [
+      { $eq: [{ $ifNull: ['$country_id', null] }, '$$country'] }, { $eq: [{ $ifNull: ['$region_id', null] }, '$$region'] },
+    ] } } }] } });
+  }
   return [
-    { $lookup: { from: 'cities', localField: 'city_id', foreignField: '_id', as: 'city' } },
-    { $lookup: { from: 'warehouses', localField: 'warehouse_id', foreignField: '_id', as: 'warehouse' } },
-    { $lookup: { from: 'storage_zones', localField: 'storage_zone_id', foreignField: '_id', as: 'zone' } },
+    ...locations,
     { $lookup: { from: 'products', localField: 'product_id', foreignField: '_id', as: 'product' } },
     { $set: { city: { $first: '$city' }, warehouse: { $first: '$warehouse' }, zone: { $first: '$zone' }, product: { $first: '$product' } } },
     { $set: { expired: { $and: [{ $ne: [{ $ifNull: ['$expires_at', null] }, null] }, { $lte: ['$expires_at', now] }] } } },
@@ -42,6 +49,7 @@ export async function inventory_list(req, res) {
   if (overview) search_fields = overview_search_fields;
   if (typeof input.search_by === 'string' && Object.hasOwn(search_fields, input.search_by)) filters.search_by = input.search_by;
   const filter = {};
+  Object.assign(filters, geography_filter(input, filter, true));
   const joined_filter = {};
   for (const field of ['city_id', 'warehouse_id', 'storage_zone_id', 'category_id', 'product_id']) {
     if (overview && field === 'storage_zone_id') continue;
@@ -107,8 +115,8 @@ export async function inventory_list(req, res) {
   const page = Math.min(100000, Math.max(1, Number.parseInt(input.page, 10) || 1));
   pipeline.push({ $facet: { rows: [{ $skip: (page - 1) * 20 }, { $limit: 20 }], count: [{ $count: 'total' }] } });
   const [[result], cities, warehouses, zones, categories, products] = await Promise.all([
-    InventoryBatch.aggregate(pipeline).allowDiskUse(true), City.find().select('name_en').sort('name_en').lean(),
-    Warehouse.find().select('name city_id').sort('name').lean(), overview ? [] : StorageZone.find().select('name warehouse_id').sort('name').lean(),
+    InventoryBatch.aggregate(pipeline).allowDiskUse(true), City.find().select('name_en country_id region_id').sort('name_en').lean(),
+    Warehouse.find().select('name city_id country_id region_id').sort('name').lean(), overview ? [] : StorageZone.find().select('name warehouse_id').sort('name').lean(),
     Category.find().select('name_en').sort('name_en').lean(), Product.find().select('name_en category_id sku').sort('name_en').lean(),
   ]);
   const total = result.count[0]?.total ?? 0;
@@ -117,7 +125,7 @@ export async function inventory_list(req, res) {
   return res.render('inventory/inventory_list', {
     title, base_url: req.path, overview, rows: result.rows, total, page, pages: Math.max(1, Math.ceil(total / 20)),
     filters, search_fields, cities, warehouses, zones, categories, products, expiry_filters, batch_quality_statuses, batch_statuses,
-    category_names: new Map(categories.map((category) => [String(category._id), category.name_en])),
+    category_names: new Map(categories.map((category) => [String(category._id), category.name_en])), geography: await geography_options(),
   });
 }
 

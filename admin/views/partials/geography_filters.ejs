@@ -1,0 +1,4 @@
+<% if (admin.can_view_all_regions) { %>
+  <%- include('list_select', { name: 'country_id', label: 'Country', empty: 'All Countries', options: geography.countries.map(row => [row._id, row.name_en]), selected: filters.country_id }) %>
+  <%- include('list_select', { name: 'region_id', label: 'Region', empty: 'All Regions', options: geography.regions.map(row => [row._id, row.name_en, row.country_id]), selected: filters.region_id }) %>
+<% } %>

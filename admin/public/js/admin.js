@@ -165,6 +165,56 @@ $(document).on('change', '#admin_type', function () {
   $('#permission_section').toggleClass('d-none', $(this).val() !== '1');
 });
 
+$(function () {
+  for (const form of document.querySelectorAll('form')) {
+    const country = form.elements.namedItem('country_id');
+    const region = form.elements.namedItem('region_id');
+    if (!country || !region || country.tagName !== 'SELECT' || region.tagName !== 'SELECT') continue;
+    const city = form.elements.namedItem('city_id');
+    const warehouse = form.elements.namedItem('warehouse_id');
+    $(form).on('change', '[name="country_id"], [name="region_id"], [name="city_id"]', function (event) {
+      if (event.target === country && event.originalEvent) region.value = '';
+      for (const select of [region, city, warehouse]) {
+        if (select?.tagName !== 'SELECT') continue;
+        for (const option of select.options) {
+          if (!option.value) continue;
+          const metadata = option.dataset;
+          let visible = true;
+          if (select === region && country.value) visible = metadata.parentId === country.value;
+          if (select === city) {
+            if (country.value) visible = metadata.cityId === country.value;
+            if (region.value) visible = visible && metadata.parentId === region.value;
+          }
+          if (select === warehouse) {
+            if (country.value) visible = metadata.cityId === country.value;
+            if (region.value) visible = visible && metadata.regionId === region.value;
+            if (city?.value) visible = visible && metadata.parentId === city.value;
+          }
+          option.hidden = !visible;
+          option.disabled = !visible;
+        }
+        if (select.selectedOptions[0]?.disabled) select.value = '';
+      }
+      if (warehouse) $(warehouse).trigger('change');
+    });
+    $(country).trigger('change');
+  }
+
+  const type = document.getElementById('admin_type');
+  const allow_all = document.getElementById('can_view_all_regions');
+  if (type && allow_all) {
+    const region_fields = $(type.form).find('.js_geography_fields');
+    $(type).add(allow_all).on('change', function () {
+      const is_admin = type.value === '0';
+      $('#global_scope_option').toggleClass('d-none', !is_admin);
+      if (!is_admin) allow_all.checked = false;
+      region_fields.toggleClass('d-none', allow_all.checked).find('select').prop('required', !allow_all.checked);
+    });
+    $(allow_all).trigger('change');
+  }
+});
+
+
 $(document).on('change', '.js_select_all', function () {
   $(this).closest('.js_permission_group').find('input[name="menu_ids"]').prop('checked', this.checked);
 });
@@ -750,7 +800,9 @@ $(function () {
 $(function () {
   const $filters = $('.js_inventory_filters');
   if (!$filters.length) return;
-  for (const [parent, child] of [['category_id', 'product_id'], ['warehouse_id', 'storage_zone_id'], ['city_id', 'warehouse_id']]) {
+  const dependencies = [['category_id', 'product_id'], ['warehouse_id', 'storage_zone_id']];
+  if (!$filters.find('select[name="country_id"]').length) dependencies.push(['city_id', 'warehouse_id']);
+  for (const [parent, child] of dependencies) {
     const $parent = $filters.find('[name="' + parent + '"]');
     const $child = $filters.find('[name="' + child + '"]');
     $parent.on('change', function () {

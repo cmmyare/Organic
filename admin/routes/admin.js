@@ -5,10 +5,8 @@ import {
   logout,
   dashboard,
   list_admin,
-  add_admin,
-  edit_admin,
+  admin_form,
   save_admin_details,
-  update_admin_details,
   update_admin_status,
   reset_admin_password,
   list_activity_logs,
@@ -34,14 +32,14 @@ export default function (app) {
 
   app.route('/add_admin')
     .all(require_general_admin)
-    .get(add_admin)
-    .post(add_admin);
+    .get(admin_form)
+    .post(admin_form);
 
-  app.route('/edit_admin').all(require_general_admin).post(edit_admin);
+  app.route('/edit_admin').all(require_general_admin).post(admin_form);
 
   app.route('/save_admin_details').all(require_general_admin).post(save_admin_details);
 
-  app.route('/update_admin_details').all(require_general_admin).post(update_admin_details);
+  app.route('/update_admin_details').all(require_general_admin).post(save_admin_details);
 
   app.route('/update_admin_status').all(require_general_admin).post(update_admin_status);
 

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 
 const warehouse_schema = new mongoose.Schema(
   {
@@ -18,4 +19,5 @@ const warehouse_schema = new mongoose.Schema(
 warehouse_schema.index({ code: 1 }, { unique: true });
 warehouse_schema.index({ city_id: 1, is_active: 1, name: 1 });
 
+warehouse_schema.plugin(regional_scope, { index: { city_id: 1 } });
 export const Warehouse = mongoose.model('warehouse', warehouse_schema);

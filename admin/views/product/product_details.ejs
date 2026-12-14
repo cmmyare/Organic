@@ -27,7 +27,7 @@
           <tr><th>Price city</th><td><%= city?.name_en || '?' %></td></tr>
           <tr><th>Retail price</th><td><%= format_money(current.RETAIL && current.RETAIL.amount_cents) %><%= current.RETAIL && unit ? ` per ${unit.code}` : '' %></td></tr>
           <tr><th>Wholesale price</th><td><%= format_money(current.WHOLESALE && current.WHOLESALE.amount_cents) %><%= current.WHOLESALE && unit ? ` per ${unit.code}` : '' %>
-            <% if (admin.type === 0 || allowed_urls.has('/update_product_price')) { %> · <a href="/update_product_price?id=<%= product._id %>&amp;city_id=<%= city?._id || '' %>">Update price</a><% } %>
+            <% if (admin.type === 0 || allowed_urls.has('/update_product_price')) { %> · <form class="d-inline" method="post" action="/update_product_price"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= product._id %>"><input type="hidden" name="city_id" value="<%= city?._id ?? '' %>"><button type="submit" class="btn btn-link p-0">Update price</button></form><% } %>
             <% if (admin.type === 0 || allowed_urls.has('/product_price_history')) { %> · <a href="/product_price_history?product_id=<%= product._id %>&amp;city_id=<%= city?._id || '' %>">Price history</a><% } %>
           </td></tr>
           <tr><th>Description</th><td><%= product.description || '—' %></td></tr>

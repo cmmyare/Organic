@@ -5,7 +5,8 @@
     </div>
 
 <% if (!product) { %>
-    <form method="get" action="/update_product_price" class="origin-panel">
+    <form method="post" action="/update_product_price" class="origin-panel">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>">
       <div class="row g-2 align-items-end">
         <div class="col-md-6">
           <label class="form-label" for="id">Product</label>
@@ -25,7 +26,8 @@
 <% } else { %>
 <% const unit = product.selling_unit_id; %>
 <% const unit_label = unit ? unit.code : 'unit'; %>
-    <form method="get" action="/update_product_price" class="origin-panel mb-3">
+    <form method="post" action="/update_product_price" class="origin-panel mb-3">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>">
       <input type="hidden" name="id" value="<%= product._id %>">
       <div class="row g-2 align-items-end"><div class="col-md-6"><label class="form-label" for="choose_price_city">City</label>
         <select class="form-select" id="choose_price_city" name="city_id">

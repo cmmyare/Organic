@@ -21,6 +21,7 @@ import supplier_routes from './routes/supplier.js';
 import purchase_order_routes from './routes/purchase_order.js';
 import stock_receipt_routes from './routes/stock_receipt.js';
 import inventory_routes from './routes/inventory.js';
+import geography_routes from './routes/geography.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
 const node_modules_dir = path.join(admin_dir, '..', 'node_modules');
@@ -37,6 +38,8 @@ export function create_admin_app({
   timezone = 'Africa/Mogadishu',
 }) {
   const app = express();
+  app.set('case sensitive routing', true);
+  app.set('strict routing', true);
   app.disable('x-powered-by');
   app.set('trust proxy', trust_proxy);
   app.set('view engine', 'ejs');
@@ -109,6 +112,7 @@ export function create_admin_app({
   purchase_order_routes(app);
   stock_receipt_routes(app);
   inventory_routes(app);
+  geography_routes(app);
 
   app.use((req, res) => {
     res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'The page you requested does not exist.' });

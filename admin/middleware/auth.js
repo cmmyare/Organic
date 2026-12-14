@@ -1,9 +1,26 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
+import mongoose from 'mongoose';
 import { Admin } from '../../shared/models/admin.js';
 import { Menu } from '../../shared/models/menu.js';
+import { Country } from '../../shared/models/country.js';
+import { Region } from '../../shared/models/region.js';
+import { City } from '../../shared/models/city.js';
+import { regional_context } from '../../shared/utils/regional_scope.js';
 
 const unsafe_methods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const always_allowed_paths = new Set(['/', '/dashboard', '/logout']);
+
+export const global_only_paths = new Set([
+  '/menu_list', '/add_menu', '/edit_menu', '/save_menu_details', '/update_menu_details', '/update_menu_status', '/get_menu_by_ids',
+  '/add_country', '/edit_country', '/save_country_details', '/update_country_details', '/update_country_status',
+  '/add_region', '/edit_region', '/save_region_details', '/update_region_details', '/update_region_status',
+  '/add_category', '/edit_category', '/save_category_details', '/update_category_details', '/update_category_status',
+  '/add_unit', '/edit_unit', '/save_unit_details', '/update_unit_details', '/update_unit_status',
+  '/add_product', '/edit_product', '/save_product_details', '/update_product_details', '/update_product_status',
+]);
+export const admin_management_paths = new Set([
+  '/admin_lists', '/add_admin', '/edit_admin', '/save_admin_details', '/update_admin_details', '/update_admin_status', '/reset_admin_password',
+]);
 
 export const action_routes = {
   '/save_admin_details': '/add_admin',
@@ -41,6 +58,12 @@ export const action_routes = {
   '/save_purchase_order': '/add_purchase_order',
   '/update_purchase_order': '/edit_purchase_order',
   '/confirm_stock_receiving': '/receive_stock',
+  '/save_country_details': '/add_country',
+  '/update_country_details': '/edit_country',
+  '/update_country_status': '/edit_country',
+  '/save_region_details': '/add_region',
+  '/update_region_details': '/edit_region',
+  '/update_region_status': '/edit_region',
 };
 
 export function csrf_protect(req, res, next) {
@@ -66,7 +89,7 @@ export async function require_admin(req, res, next) {
   }
 
   const [admin, menus] = await Promise.all([
-    Admin.findById(admin_id).select('name email_normalized type is_active auth_version url_array additional_url_array').lean(),
+    Admin.findById(admin_id).select('name email_normalized type is_active auth_version url_array additional_url_array country_id region_id can_view_all_regions').lean(),
     Menu.find({ status: 1 }).select('title type parent_menu url icon is_hidden').sort({ sort_order: 1, title: 1 }).lean(),
   ]);
 
@@ -78,16 +101,35 @@ export async function require_admin(req, res, next) {
     });
   }
 
+  const path = req.path.toLowerCase().replace(/\/+$/, '') || '/';
+  if (path === '/logout') return next();
+  const global = admin.type === 0 && admin.can_view_all_regions === true && admin.country_id == null && admin.region_id == null;
+  let scope = { global };
+  if (!global) {
+    if (![0, 1].includes(admin.type) || admin.can_view_all_regions === true || !mongoose.isObjectIdOrHexString(admin.country_id) || !mongoose.isObjectIdOrHexString(admin.region_id)) return deny_admin(req, res, 'An active regional assignment is required.');
+    const [region, country] = await Promise.all([
+      Region.exists({ _id: admin.region_id, country_id: admin.country_id, is_active: true }),
+      Country.exists({ _id: admin.country_id, is_active: true }),
+    ]);
+    if (!region || !country) return deny_admin(req, res, 'An active regional assignment is required.');
+    const fields = { country_id: admin.country_id, region_id: admin.region_id };
+    scope = { global, ...fields, city_ids: await City.distinct('_id', fields) };
+    if (global_only_paths.has(path)) return deny_admin(req, res, 'Global administrator access is required.');
+    if (admin.type !== 0 && admin_management_paths.has(path)) return deny_admin(req, res, 'Administrator access is required.');
+  }
+  admin.can_view_all_regions = global;
   const active_ids = new Set(menus.map((menu) => String(menu._id)));
   const granted_ids = new Set([...admin.url_array, ...(admin.additional_url_array || [])].map(String));
   const usable = menus.filter((menu) =>
     (!menu.parent_menu || active_ids.has(String(menu.parent_menu))) &&
+    (global || !global_only_paths.has(menu.url)) &&
+    (admin.type === 0 || !admin_management_paths.has(menu.url)) &&
     (admin.type === 0 || granted_ids.has(String(menu._id)) || menu.type === 'parent'),
   );
   const allowed_menus = usable.filter((menu) => menu.url && (admin.type === 0 || granted_ids.has(String(menu._id))));
 
-  const required_urls = [action_routes[req.path] || req.path].flat();
-  const allowed = admin.type === 0 || always_allowed_paths.has(req.path) || allowed_menus.some((menu) =>
+  const required_urls = [action_routes[path] || path].flat();
+  const allowed = admin.type === 0 || always_allowed_paths.has(path) || allowed_menus.some((menu) =>
     required_urls.some((url) => url === menu.url || url.startsWith(`${menu.url}/`)),
   );
   if (!allowed) {
@@ -106,6 +148,9 @@ export async function require_admin(req, res, next) {
   }
 
   req.session.admin_type = admin.type;
+  req.session.country_id = admin.country_id ? String(admin.country_id) : null;
+  req.session.region_id = admin.region_id ? String(admin.region_id) : null;
+  req.session.can_view_all_regions = global;
   req.session.permissions = {
     menu_ids: allowed_menus.filter((menu) => !menu.is_hidden).map((menu) => String(menu._id)),
     additional_menu_ids: allowed_menus.filter((menu) => menu.is_hidden).map((menu) => String(menu._id)),
@@ -117,9 +162,18 @@ export async function require_admin(req, res, next) {
   res.locals.admin = admin;
   res.locals.menu_tree = menu_tree;
   res.locals.allowed_urls = new Set(allowed_menus.map((menu) => menu.url));
-  return next();
+  return regional_context.run(scope, next);
 }
 
+function deny_admin(req, res, message) {
+  if (req.xhr || req.is('application/json')) return res.status(403).json({ success: false, error: { code: 'FORBIDDEN', message }, request_id: req.id });
+  return res.status(403).render('pages/error', { title: 'Forbidden', status: 403, message });
+}
+
+export function require_global_admin(req, res, next) {
+  if (req.admin?.can_view_all_regions === true) return next();
+  return deny_admin(req, res, 'Global administrator access is required.');
+}
 export function require_general_admin(req, res, next) {
   if (req.admin?.type === 0) return next();
   req.log.warn({ event: 'admin_access_denied', admin_id: req.session.admin_id, path: req.path }, 'type 0 only');

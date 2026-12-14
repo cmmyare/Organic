@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { regional_fields } from '../../shared/utils/regional_scope.js';
+import { geography_filter, geography_options } from '../middleware/geography.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { City } from '../../shared/models/city.js';
@@ -7,7 +9,7 @@ import { ActivityLog } from '../../shared/models/activity_log.js';
 
 const page_size = 20;
 const search_fields = { name: 'Name', code: 'Code' };
-const zone_fields = 'warehouse_id name code storage_type_id storage_type description is_active';
+const zone_fields = 'country_id region_id warehouse_id name code storage_type_id storage_type description is_active';
 
 export async function list_storage_zone(req, res) {
   const input = { ...req.query, ...req.body };
@@ -24,6 +26,7 @@ export async function list_storage_zone(req, res) {
   if (!(page >= 1)) page = 1;
 
   const filter = {};
+  const location = geography_filter(input, filter);
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?$^{}()|[\]\\]/g, '\\$&'), 'i');
     if (search_by) filter[search_by] = pattern;
@@ -33,17 +36,23 @@ export async function list_storage_zone(req, res) {
   if (warehouse_id) filter.warehouse_id = warehouse_id;
   if (storage_type_id) filter.storage_type_id = storage_type_id;
 
+  const city_id = mongoose.isObjectIdOrHexString(input.city_id) ? input.city_id : '';
   let city_filter = {};
-  if (warehouse_id) {
+  if (city_id) {
+    const warehouse_ids = await Warehouse.distinct('_id', { city_id, ...(warehouse_id ? { _id: warehouse_id } : {}) });
+    filter.warehouse_id = { $in: warehouse_ids };
+    city_filter = { _id: city_id };
+  } else if (warehouse_id) {
     const warehouse = await Warehouse.findById(warehouse_id).select('city_id').lean();
     city_filter = { _id: warehouse?.city_id ?? null };
   }
-  const [zones, total, warehouses, cities] = await Promise.all([
+  const [zones, total, warehouses, cities, city_options] = await Promise.all([
     StorageZone.find(filter).select(zone_fields + ' created_at').populate('warehouse_id', 'name code is_active').sort({ warehouse_id: 1, code: 1 })
       .skip((page - 1) * page_size).limit(page_size).lean(),
     StorageZone.countDocuments(filter),
-    Warehouse.find({}).select('name code').sort({ name: 1 }).lean(),
+    Warehouse.find({}).select('name code city_id country_id region_id').sort({ name: 1 }).lean(),
     City.find(city_filter).select('storage_types').sort({ name_en: 1 }).lean(),
+    City.find().select('name_en country_id region_id').sort('name_en').lean(),
   ]);
   const storage_types = new Map();
   for (const city of cities) {
@@ -52,7 +61,7 @@ export async function list_storage_zone(req, res) {
     }
   }
   return res.render('storage_zone/storage_zone_list', {
-    title: 'Storage Zone List', zones, warehouses, storage_types, search_fields, filters: { q, search_by, status, warehouse_id, storage_type_id },
+    title: 'Storage Zone List', zones, warehouses, city_options, storage_types, search_fields, filters: { q, search_by, status, warehouse_id, city_id, storage_type_id, ...location }, geography: await geography_options(),
     page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
@@ -144,16 +153,17 @@ export async function save_storage_zone_details(req, res) {
           return { status: 409, field: 'warehouse_id', message: 'A storage zone with inventory history cannot move to another warehouse.' };
         }
       }
-      const warehouse = await Warehouse.findById(values.warehouse_id).select('city_id is_active').session(session).lean();
+      const warehouse = await Warehouse.findById(values.warehouse_id).select('city_id is_active country_id region_id').session(session).lean();
       if (!warehouse) return { status: 400, field: 'warehouse_id', message: 'Choose a warehouse.' };
       if (!warehouse.is_active) return { status: 400, field: 'warehouse_id', message: 'This warehouse is inactive. Choose an active warehouse.' };
-      const city = await City.findOne({ _id: warehouse.city_id, is_active: true }).select('_id').session(session).lean();
+      const city = await City.findOne({ _id: warehouse.city_id, is_active: true, ...regional_fields(warehouse) }).select('_id').session(session).lean();
       if (!city) return { status: 400, field: 'warehouse_id', message: 'This warehouse needs an active city.' };
 
       const requested_type = String(body.storage_type_id ?? '');
       const current_type = String(before?.storage_type_id ?? before?.storage_type ?? '');
       const same_assignment = before && current_type && requested_type === current_type && String(before.warehouse_id) === String(warehouse._id);
-      const changes = { ...values };
+      if (!warehouse.region_id && !before) return { status: 400, field: 'warehouse_id', message: 'Choose a warehouse with a region.' };
+      const changes = { ...values, ...regional_fields(warehouse) };
       if (!same_assignment) {
         const invalid_type = { status: 400, field: 'storage_type_id', message: 'Choose an active storage type from this warehouse’s city.' };
         if (!mongoose.isValidObjectId(requested_type)) return invalid_type;
@@ -185,7 +195,7 @@ export async function save_storage_zone_details(req, res) {
       }
       await ActivityLog.create([{
         admin_id: req.admin._id, admin_name: req.admin.name, action, target_type: 'storage_zone', target_id: id,
-        before, after: changes, request_id: req.id,
+        before, after: changes, request_id: req.id, ...regional_fields(before?.region_id && String(before.region_id) !== String(changes.region_id) ? null : changes),
       }], { session });
       return { id, code: changes.code };
     });
@@ -206,7 +216,7 @@ export async function update_storage_zone_status(req, res) {
   const id = req.body?.id;
   const value = String(req.body?.is_active);
   let before;
-  if (mongoose.isValidObjectId(id)) before = await StorageZone.findById(id).select('is_active warehouse_id').lean();
+  if (mongoose.isValidObjectId(id)) before = await StorageZone.findById(id).select('is_active warehouse_id country_id region_id').lean();
   if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Storage zone not found.' }, request_id: req.id });
   if (!['true', 'false'].includes(value)) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid status.', fields: { is_active: 'Choose active or inactive.' } }, request_id: req.id });
@@ -223,7 +233,7 @@ export async function update_storage_zone_status(req, res) {
   await StorageZone.updateOne({ _id: before._id }, { $set: { is_active } });
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'storage_zone_status_changed', target_type: 'storage_zone', target_id: before._id,
-    before: { is_active: before.is_active }, after: { is_active }, request_id: req.id,
+    before: { is_active: before.is_active }, after: { is_active }, request_id: req.id, ...regional_fields(before),
   });
   return res.json({ success: true, data: { id, is_active } });
 }

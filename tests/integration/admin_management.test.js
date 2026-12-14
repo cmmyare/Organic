@@ -5,6 +5,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
@@ -44,15 +45,21 @@ async function sign_in(email, login_password = password) {
 }
 
 function post_json(signed_in, url, body) {
+  if (['/save_admin_details', '/update_admin_details'].includes(url)) {
+    body = { ...geography, can_view_all_regions: Number(body.type) === 0, ...body };
+  }
   return signed_in.agent.post(url).set('X-Requested-With', 'XMLHttpRequest').set('X-CSRF-Token', signed_in.csrf).send(body);
 }
+
+let geography;
 
 before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/, 'tests must run against a *_test database');
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15_000, autoIndex: false });
+  geography = await test_geography();
   await Promise.all([Admin.deleteMany({}), Menu.deleteMany({}), ActivityLog.deleteMany({})]);
   await Promise.all([Admin.syncIndexes(), Menu.syncIndexes(), ActivityLog.syncIndexes()]);
-  const admin = await Admin.create({ name: 'Owner', email_normalized: general_email, password: createHash('md5').update(password).digest('hex'), type: 0 });
+  const admin = await Admin.create({ name: 'Owner', email_normalized: general_email, password: createHash('md5').update(password).digest('hex'), type: 0, can_view_all_regions: true });
   ids.owner = String(admin._id);
 });
 
@@ -63,13 +70,13 @@ after(async () => {
 
 test('menu initialization is idempotent and creates only menus for implemented pages', async () => {
   const first = await seed_menus();
-  assert.equal(first.created, 54);
+  assert.equal(first.created, 62);
   const second = await seed_menus();
   assert.equal(second.created, 0, 'second run creates nothing');
-  assert.equal(await Menu.countDocuments(), 54);
-  assert.equal(await Menu.countDocuments({ is_hidden: true }), 33, 'add/edit/detail pages are hidden additional menus');
+  assert.equal(await Menu.countDocuments(), 62);
+  assert.equal(await Menu.countDocuments({ is_hidden: true }), 39, 'add/edit/detail pages are hidden additional menus');
   const visible = (await Menu.find({ is_hidden: false }).select('title').lean()).map((menu) => menu.title).sort();
-  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Cities', 'Dashboard', 'Inventory', 'Inventory Batches', 'Menu List', 'Procurement', 'Product List', 'Product Prices', 'Products', 'Purchase Orders', 'Settings', 'Stock Overview', 'Stock Receipts', 'Storage Zones', 'Suppliers', 'Units', 'Warehouses']);
+  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Cities', 'Countries', 'Dashboard', 'Inventory', 'Inventory Batches', 'Menu List', 'Procurement', 'Product List', 'Product Prices', 'Products', 'Purchase Orders', 'Regions', 'Settings', 'Stock Overview', 'Stock Receipts', 'Storage Zones', 'Suppliers', 'Units', 'Warehouses']);
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = String(menu._id);
   ids.administration = String((await Menu.findOne({ title: 'Administration' }).lean())._id);
 });

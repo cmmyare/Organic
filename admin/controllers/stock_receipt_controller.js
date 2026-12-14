@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { regional_fields } from '../../shared/utils/regional_scope.js';
+import { geography_filter, geography_options } from '../middleware/geography.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { PurchaseOrder } from '../../shared/models/purchase_order.js';
 import { StockReceipt, receipt_statuses } from '../../shared/models/stock_receipt.js';
@@ -66,14 +68,15 @@ export async function receive_stock(req, res) {
   if (![1, 2].includes(order.status)) {
     return res.status(409).render('pages/error', { title: 'Receive Stock', status: 409, message: 'This purchase cannot receive stock.' });
   }
-  const city = await City.findOne({ _id: order.city_id, is_active: true }).select('storage_types timezone').lean();
-  const warehouse = city && await Warehouse.exists({ _id: order.warehouse_id, city_id: city._id, is_active: true });
+  const location = regional_fields(order);
+  const city = await City.findOne({ _id: order.city_id, is_active: true, ...location }).select('storage_types timezone').lean();
+  const warehouse = city && location.region_id && await Warehouse.exists({ _id: order.warehouse_id, city_id: city._id, is_active: true, ...location });
   if (!warehouse) {
     return res.status(409).render('pages/error', { title: 'Receive Stock', status: 409, message: 'The destination must be an active warehouse in the purchase city.' });
   }
   const types = new Map();
   for (const type of city.storage_types) if (type.is_active) types.set(String(type._id), type.name);
-  const zones = await StorageZone.find({ warehouse_id: order.warehouse_id, is_active: true, storage_type_id: { $in: [...types.keys()] } })
+  const zones = await StorageZone.find({ warehouse_id: order.warehouse_id, is_active: true, storage_type_id: { $in: [...types.keys()] }, ...location })
     .select('name code storage_type_id').sort({ name: 1 }).lean();
   for (const zone of zones) zone.type_name = types.get(String(zone.storage_type_id));
   const items = await receiving_items(order, null);
@@ -133,8 +136,9 @@ export async function confirm_stock_receiving(req, res) {
       if (![1, 2].includes(order.status) || order.revision !== body.revision) {
         return { status: 409, code: 'ORDER_CHANGED', message: 'This purchase changed or cannot receive stock. Reopen the purchase to continue.' };
       }
-      const city = await City.findOne({ _id: order.city_id, is_active: true }).session(session).select('storage_types timezone').lean();
-      const warehouse = city && await Warehouse.findOne({ _id: order.warehouse_id, city_id: city._id, is_active: true }).session(session).select('name').lean();
+      const location = regional_fields(order);
+      const city = await City.findOne({ _id: order.city_id, is_active: true, ...location }).session(session).select('storage_types timezone').lean();
+      const warehouse = city && location.region_id && await Warehouse.findOne({ _id: order.warehouse_id, city_id: city._id, is_active: true, ...location }).session(session).select('name').lean();
       if (!warehouse) return { message: 'The destination must be an active warehouse in the purchase city.' };
       const received_at = business_time_to_utc(body.received_at, city.timezone);
       const received_day = body.received_at.slice(0, 10);
@@ -143,7 +147,7 @@ export async function confirm_stock_receiving(req, res) {
       }
       const types = [];
       for (const type of city.storage_types) if (type.is_active) types.push(type._id);
-      const zones = await StorageZone.find({ warehouse_id: warehouse._id, is_active: true, storage_type_id: { $in: types } })
+      const zones = await StorageZone.find({ warehouse_id: warehouse._id, is_active: true, storage_type_id: { $in: types }, ...location })
         .select('name storage_type_id').session(session).lean();
       const eligible_zones = new Map(zones.map((zone) => [String(zone._id), zone]));
       const items = await receiving_items(order, session);
@@ -289,7 +293,7 @@ export async function confirm_stock_receiving(req, res) {
       const receipt_number = await counters.findOneAndUpdate({ _id: 'stock_receipt' }, { $inc: { sequence: 1 } }, { session, returnDocument: 'after' });
       if (!Number.isSafeInteger(receipt_number?.sequence) || receipt_number.sequence < 1) throw new Error('Invalid stock receipt sequence');
       const [receipt] = await StockReceipt.create([{
-        ...receipt_key, unique_id: 'SR-' + receipt_number.sequence, request_hash, purchase_id: order.unique_id,
+        ...receipt_key, ...location, unique_id: 'SR-' + receipt_number.sequence, request_hash, purchase_id: order.unique_id,
         city_id: order.city_id, city_name: order.city_name, supplier_id: order.supplier_id, supplier_name: order.supplier_snapshot.name,
         warehouse_id: order.warehouse_id, warehouse_name: order.warehouse_name, items: receipt_items, notes, received_at,
         received_by: req.admin._id, received_by_name: req.admin.name, confirmed_by: req.admin._id, confirmed_at: new Date(),
@@ -303,6 +307,7 @@ export async function confirm_stock_receiving(req, res) {
         ]) {
           if (!quantity) continue;
           batches.push({
+            ...location,
             _id: new mongoose.Types.ObjectId(), product_id: item.product_id, product_name: item.product_name, sku: item.sku,
             purchase_order_id: order._id, purchase_order_item_id: item.purchase_order_item_id, stock_receipt_id: receipt._id,
             stock_receipt_item_id: item._id, supplier_id: order.supplier_id, city_id: order.city_id, warehouse_id: order.warehouse_id,
@@ -313,7 +318,7 @@ export async function confirm_stock_receiving(req, res) {
           });
         }
       }
-      const audit = { admin_id: req.admin._id, admin_name: req.admin.name, request_id: req.id };
+      const audit = { admin_id: req.admin._id, admin_name: req.admin.name, request_id: req.id, ...location };
       const logs = [
         { ...audit, action: 'stock_receipt_confirmed', target_type: 'stock_receipt', target_id: receipt._id, after: { unique_id: receipt.unique_id, purchase_order_id: order._id, items: receipt_items.length } },
         { ...audit, action: 'purchase_order_received_stock', target_type: 'purchase_order', target_id: order._id,
@@ -332,6 +337,7 @@ export async function confirm_stock_receiving(req, res) {
           const sequence = batch_number.sequence - batches.length + index + 1;
           batch.unique_id = 'BCH-' + sequence;
           movements.push({
+            ...location,
             unique_id: 'MV-' + sequence, city_id: batch.city_id, warehouse_id: batch.warehouse_id, storage_zone_id: batch.storage_zone_id,
             product_id: batch.product_id, batch_id: batch._id, reference_id: receipt._id, quantity_base: batch.initial_quantity_base,
             quantity_before_base: 0, quantity_after_base: batch.initial_quantity_base, performed_by: req.admin._id,
@@ -359,6 +365,7 @@ export async function stock_receipt_list(req, res) {
   if (typeof input.search_by === 'string' && Object.hasOwn(search_fields, input.search_by)) search_by = input.search_by;
   const filters = { search_by, q, city_id: '', supplier_id: '', warehouse_id: '', status: '', from_date: '', to_date: '' };
   const filter = {};
+  Object.assign(filters, geography_filter(input, filter));
   const page = Math.min(100000, Math.max(1, Number.parseInt(input.page, 10) || 1));
   for (const field of ['city_id', 'supplier_id', 'warehouse_id']) {
     if (typeof input[field] === 'string' && mongoose.isValidObjectId(input[field])) filter[field] = filters[field] = input[field];
@@ -389,12 +396,12 @@ export async function stock_receipt_list(req, res) {
   const [receipts, total, cities, suppliers, warehouses] = await Promise.all([
     StockReceipt.find(filter).select('unique_id purchase_id supplier_name city_name warehouse_name items._id received_at received_by_name status')
       .sort({ received_at: -1, _id: -1 }).skip((page - 1) * 20).limit(20).lean(),
-    StockReceipt.countDocuments(filter), City.find().select('name_en').sort('name_en').lean(), Supplier.find().select('name').sort('name').lean(),
-    Warehouse.find(filter.city_id ? { city_id: filter.city_id } : {}).select('name').sort('name').lean(),
+    StockReceipt.countDocuments(filter), City.find().select('name_en country_id region_id').sort('name_en').lean(), Supplier.find().select('name').sort('name').lean(),
+    Warehouse.find(filter.city_id ? { city_id: filter.city_id } : {}).select('name city_id country_id region_id').sort('name').lean(),
   ]);
   return res.render('stock_receipt/stock_receipt_list', {
     title: 'Stock Receipts', base_url: req.path, receipts, receipt_statuses, filters, search_fields, cities, suppliers, warehouses,
-    total, page, pages: Math.max(1, Math.ceil(total / 20)),
+    total, page, pages: Math.max(1, Math.ceil(total / 20)), geography: await geography_options(),
   });
 }
 

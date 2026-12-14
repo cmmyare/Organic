@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 
 export const receipt_statuses = ['Confirmed'];
 const object_id = mongoose.Schema.Types.ObjectId;
@@ -61,4 +62,5 @@ stock_receipt_schema.index({ purchase_order_id: 1, idempotency_key: 1 }, { uniqu
 stock_receipt_schema.index({ received_at: -1, _id: -1 });
 stock_receipt_schema.index({ warehouse_id: 1, received_at: -1 });
 
+stock_receipt_schema.plugin(regional_scope, { index: { received_at: -1, _id: -1 } });
 export const StockReceipt = mongoose.model('stock_receipt', stock_receipt_schema);

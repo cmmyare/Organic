@@ -2,6 +2,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import mongoose from 'mongoose';
+import { test_geography } from './geography_fixture.js';
 import request from 'supertest';
 import session from 'express-session';
 import { create_admin_app } from '../../admin/create_admin_app.js';
@@ -91,6 +92,7 @@ function line(item, purchased, actual, accepted, overrides = {}) {
 before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/);
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 12000, autoIndex: false });
+  const geography = await test_geography();
   await Promise.all(models.map((model) => model.deleteMany({})));
   await mongoose.connection.db.collection('counters').deleteMany({ _id: { $in: ['purchase_order', 'stock_receipt', 'inventory_batch'] } });
   await seed_menus();
@@ -99,26 +101,27 @@ before(async () => {
   const grant = (url) => menus.find((menu) => menu.url === url)._id;
   const hash = createHash('md5').update(password).digest('hex');
   await Admin.create([
-    { name: 'Day 08 Owner', type: 0, email_normalized: 'receiving-owner@example.test', password: hash },
-    { name: 'Day 08 Reader', type: 1, email_normalized: 'receiving-reader@example.test', password: hash,
+    { name: 'Day 08 Owner', type: 0, can_view_all_regions: true, email_normalized: 'receiving-owner@example.test', password: hash },
+    { name: 'Day 08 Reader', type: 1, ...geography, email_normalized: 'receiving-reader@example.test', password: hash,
       url_array: ['/purchase_order_list', '/stock_receipt_list', '/stock_overview', '/inventory_batch_list'].map(grant), additional_url_array: [grant('/purchase_order_details')] },
-    { name: 'Day 08 Receiver', type: 1, email_normalized: 'receiving-clerk@example.test', password: hash, additional_url_array: [grant('/receive_stock')] },
+    { name: 'Day 08 Receiver', type: 1, ...geography, email_normalized: 'receiving-clerk@example.test', password: hash, additional_url_array: [grant('/receive_stock')] },
   ]);
   owner = await sign_in('receiving-owner@example.test');
   reader = await sign_in('receiving-reader@example.test');
   receiver = await sign_in('receiving-clerk@example.test');
 
   city = await City.findOne({ code: 'MGQ' });
+  city.set(geography);
   city.storage_types = [{ name: 'Packing Area' }, { name: 'Inspection Bay' }, { name: 'Disabled Dock', is_active: false }];
   city.procurement_settings = [
     { name: 'Transport', code: 'TRANSPORT', operation: 0, calculation_type: 0, default_amount_cents: 123 },
     { name: 'Discount', code: 'CREDIT', operation: 1, calculation_type: 0, default_amount_cents: 0 },
   ];
   await city.save();
-  const other = await City.create({ unique_id: 'CITY-BRB', code: 'BRB', name_en: 'Berbera', name_so: 'Berbera', timezone: city.timezone,
+  const other = await City.create({ ...geography, unique_id: 'CITY-BRB', code: 'BRB', name_en: 'Berbera', name_so: 'Berbera', timezone: city.timezone,
     storage_types: [{ name: 'Far Dock' }], procurement_settings: [] });
-  const warehouse = await Warehouse.create({ name: 'Receiving Warehouse', code: 'WRH-20', city_id: city._id });
-  const outside = await Warehouse.create({ name: 'Outside Warehouse', code: 'WRH-21', city_id: other._id });
+  const warehouse = await Warehouse.create({ ...geography, name: 'Receiving Warehouse', code: 'WRH-20', city_id: city._id });
+  const outside = await Warehouse.create({ ...geography, name: 'Outside Warehouse', code: 'WRH-21', city_id: other._id });
   ids.warehouse = String(warehouse._id);
   const zones = await StorageZone.create([
     { warehouse_id: warehouse._id, name: 'Packing Zone', code: 'STR-20', storage_type_id: city.storage_types[0]._id },
@@ -128,6 +131,7 @@ before(async () => {
     { warehouse_id: outside._id, name: 'Outside Zone', code: 'STR-24', storage_type_id: other.storage_types[0]._id },
     { warehouse_id: warehouse._id, name: 'Wrong Type Zone', code: 'STR-25', storage_type_id: other.storage_types[0]._id },
   ]);
+  await StorageZone.updateMany({}, { $set: geography });
   for (const [index, key] of ['accept', 'hold', 'disabled', 'inactive', 'outside', 'wrong_type'].entries()) ids[key] = String(zones[index]._id);
   ids.supplier = String((await Supplier.create({ unique_id: 'SUP-DAY08', name: 'Receiving Supplier', supplier_type: 0, contact_name: 'Fadumo',
     location: 'Mogadishu', phone: '252610000000', city_ids: [city._id] }))._id);

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 import { supplier_types } from '../constants/procurement.js';
 
 const supplier_schema = new mongoose.Schema({
@@ -19,5 +20,6 @@ const supplier_schema = new mongoose.Schema({
 
 supplier_schema.index({ city_ids: 1, is_active: 1, name: 1 });
 
+supplier_schema.plugin(regional_scope, { mode: 'supplier' });
 export const Supplier = mongoose.model('supplier', supplier_schema);
 

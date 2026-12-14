@@ -14,6 +14,9 @@ const admin_schema = new mongoose.Schema(
     phone: { type: String, trim: true, default: null, maxlength: 20 },
     password: { type: String, required: true, select: false }, // admin@2020
     type: { type: Number, enum: [0, 1], required: true, default: 1 },
+    country_id: { type: mongoose.Schema.Types.ObjectId, ref: 'country', default: null },
+    region_id: { type: mongoose.Schema.Types.ObjectId, ref: 'region', default: null },
+    can_view_all_regions: { type: Boolean, default: false },
     url_array: [{ type: mongoose.Schema.Types.ObjectId, ref: "menu" }],
     additional_url_array: [
       { type: mongoose.Schema.Types.ObjectId, ref: "menu" },
@@ -28,4 +31,5 @@ const admin_schema = new mongoose.Schema(
   },
 );
 
+admin_schema.index({ region_id: 1, created_at: -1 });
 export const Admin = mongoose.model('admin', admin_schema);

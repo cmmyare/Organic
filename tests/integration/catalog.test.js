@@ -4,6 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import mongoose from 'mongoose';
+import { test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
@@ -53,17 +54,20 @@ function post_json(signed_in, url, body) {
   return signed_in.agent.post(url).set('X-Requested-With', 'XMLHttpRequest').set('X-CSRF-Token', signed_in.csrf).send(body);
 }
 
+let geography;
+
 before(async () => {
   assert.match(new URL(test_uri).pathname, /_test$/, 'tests must run against a *_test database');
   await mongoose.connect(test_uri, { serverSelectionTimeoutMS: 15_000, autoIndex: false });
+  geography = await test_geography();
   await Promise.all(models.map((model) => model.deleteMany({})));
   await mongoose.connection.db.collection('counters').deleteMany({ _id: { $in: ['warehouse', 'storage_zone'] } });
   await Promise.all(models.map((model) => model.syncIndexes()));
   const hashed = createHash('md5').update(password).digest('hex');
-  await Admin.create({ name: 'Catalog Owner', email_normalized: owner_email, password: hashed, type: 0 });
+  await Admin.create({ name: 'Catalog Owner', email_normalized: owner_email, password: hashed, type: 0, can_view_all_regions: true });
   await seed_menus();
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = menu._id;
-  await Admin.create({ name: 'Catalog Clerk', email_normalized: clerk_email, password: hashed, type: 1, url_array: [ids['/category_list']] });
+  await Admin.create({ name: 'Catalog Clerk', email_normalized: clerk_email, password: hashed, type: 1, ...geography, url_array: [ids['/category_list']] });
 });
 
 after(async () => {
@@ -83,6 +87,7 @@ test('master data seed is idempotent: Fruits, Vegetables, PCS, KG and no Fish', 
   const pcs = await Unit.findOne({ code: 'PCS' }).lean();
   assert.equal(pcs.unit_type, 'COUNT');
   assert.equal(pcs.allow_decimal, false);
+  await City.updateMany({}, { $set: geography });
   const city = await City.findOne({ code: 'MGQ' }).lean();
   assert.deepEqual(city.storage_types, []);
   ids.city = String(city._id);
@@ -224,12 +229,13 @@ test('city storage type names, active states and IDs are saved together and refe
   const owner = await sign_in(owner_email);
   const clerk = await sign_in(clerk_email);
   const city_body = {
+    ...geography,
     name_en: 'Berbera', name_so: 'Berbera', code: 'BRB', timezone: 'Africa/Mogadishu', is_active: true, charges: [],
   };
   const created = await post_json(owner, '/save_city_details', city_body).expect(201);
   const city = await City.findById(created.body.data.id).lean();
   assert.deepEqual(city.storage_types, []);
-  await owner.agent.get('/edit_city?id=' + city._id).expect(200).expect(/Storage Types/);
+  await owner.agent.post('/edit_city').type('form').send({ _csrf: owner.csrf, id: String(city._id) }).expect(200).expect(/Storage Types/);
   const other = await post_json(owner, '/save_warehouse_details', { name: 'Berbera Warehouse', city_id: city._id }).expect(201);
   const other_warehouse = other.body.data.id;
   await owner.agent.get('/get_storage_types?warehouse_id=' + other_warehouse).expect(200).expect({ success: true, data: { storage_types: [] } });
@@ -251,7 +257,7 @@ test('city storage type names, active states and IDs are saved together and refe
   assert.equal(String(cold._id), ids.cold_type);
   assert.equal(cold.name, 'Cold room renamed');
   assert.equal(cold.is_active, false);
-  const edit = await owner.agent.get('/edit_city?id=' + ids.city).expect(200);
+  const edit = await owner.agent.post('/edit_city').type('form').send({ _csrf: owner.csrf, id: ids.city }).expect(200);
   assert.match(edit.text, /value="Freezer"/);
   assert.match(edit.text, /value="Waiting area"/);
   await owner.agent.get('/get_storage_types?warehouse_id=' + ids.main).expect(200).expect((response) => {
@@ -366,7 +372,7 @@ test('products: count and weight quantities, references, SKU, no stock', async (
   const by_somali = await owner.agent.get('/product_list?search_by=name_so&q=mango');
   assert.doesNotMatch(by_somali.text, /FRT-MANGO/, 'search type limits the searched field');
   assert.match(list.text, /Not Set/, 'unpriced products show Not Set');
-  const details = await owner.agent.get(`/product_details?id=${ids.potato}`);
+  const details = await owner.agent.post('/product_details').type('form').send({ _csrf: owner.csrf, id: ids.potato });
   assert.equal(details.status, 200);
   assert.match(details.text, /0.5 KG/);
   assert.match(details.text, /20 KG/);
@@ -413,11 +419,12 @@ test('Sub Admin: only granted pages and AJAX actions; hidden grants enable add p
   }
   assert.equal((await Product.findById(ids.mango).lean()).is_active, true);
 
-  await Admin.updateOne({ email_normalized: clerk_email }, { $push: { additional_url_array: ids['/add_category'] } });
-  assert.equal((await clerk.agent.get('/add_category')).status, 200);
-  const created = await post_json(clerk, '/save_category_details', { name_en: 'Spices', name_so: 'Xawaash' });
+  await Admin.updateOne({ email_normalized: clerk_email }, { $push: { additional_url_array: { $each: [ids['/add_category'], ids['/add_warehouse']] } } });
+  await clerk.agent.get('/add_category').expect(403);
+  await clerk.agent.get('/add_warehouse').expect(200);
+  const created = await post_json(clerk, '/save_warehouse_details', { name: 'Clerk Warehouse', city_id: ids.city });
   assert.equal(created.status, 201);
-  assert.equal((await post_json(clerk, '/update_category_details', { id: created.body.data.id, name_en: 'Spice', name_so: 'Xawaash' })).status, 403, 'edit needs /edit_category');
+  await post_json(clerk, '/update_warehouse_details', { id: created.body.data.id, name: 'Edited Warehouse', city_id: ids.city }).expect(403);
   const again = await clerk.agent.get('/category_list');
   assert.doesNotMatch(again.text, /class="nav-link[^"]*" href="\/add_category"/, 'hidden menu never in the sidebar');
 });

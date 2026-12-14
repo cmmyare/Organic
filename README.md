@@ -81,8 +81,8 @@ After reviewing the report, pause writers to the existing pricing and warehouse 
 
 | Module | Page URLs |
 |---|---|
-| Cities | `/city_list`, `/add_city`, `/edit_city?id=<ID>`, `/city_details?id=<ID>` |
-| Suppliers | `/supplier_list`, `/add_supplier`, `/edit_supplier?id=<ID>`, `/supplier_details?id=<ID>`, POST `/supplier_purchase_history` |
+| Cities | GET `/city_list`, `/add_city`; POST `/edit_city`, `/city_details` |
+| Suppliers | GET `/supplier_list`, `/add_supplier`; POST `/edit_supplier`, `/supplier_details`, `/supplier_purchase_history` |
 | Purchase orders | `/purchase_order_list`, `/add_purchase_order`, POST `/edit_purchase_order`, POST `/purchase_order_details`, POST `/confirm_purchase_order` |
 | City pricing | `/product_price_list?city_id=<ID>`, `/update_product_price`, `/product_price_history?city_id=<ID>` |
 
@@ -130,6 +130,37 @@ Use a MongoDB replica set or Atlas cluster. Run `npm run seed:master_data` to cr
 2. Select **Receive Stock** from the purchase. Receive 3 boxes with 30 actual PCS, 28 accepted, 1 on hold and 1 rejected. Assign zones for the accepted and held stock, add quality notes and confirm. Check that the purchase has 2 boxes outstanding, 28 PCS available and 1 PCS held.
 3. Receive the remaining 2 boxes with all 20 PCS accepted. Verify that the purchase is Received, that 49 PCS are on hand and 48 PCS are available, and that the rejected piece appears only on the receipt. Verify that the two receipts allocate a combined $30 and the receipt details show the batch IDs.
 4. Confirm and receive a separate test purchase for 25.235 KG of Potato. Verify that Inventory Batches displays 25.235 KG and stores 25,235 base grams. Leave expiry blank on one batch to check the no-expiry warning, and use a past receipt with an elapsed expiry to verify that expired stock is excluded from availability.
+
+## Day 08.1 regional administration
+
+The hierarchy is Country → Operational Region → City → Warehouse → Storage Zone → Inventory Batch. Countries and regions are configured under Settings. Each new country gets a `CTR-N` identifier, and each region gets a `REG-N` identifier. These sequences are independent of the codes entered on the form.
+
+A Global General Admin is type 0 with `can_view_all_regions: true` and no country or region assignment. A Regional Admin is type 0 with an active country and region assignment. Regional Admins can run operations and manage Sub Admins in their region. Sub Admins are type 1 and need both an active assignment and the corresponding menu grant. A Regional Admin can view the shared catalog. Global General Admins manage its structure and global menu definitions. Prices remain city-specific.
+
+| Method | Settings pages and actions |
+|---|---|
+| GET | `/country_list`, `/region_list`, `/add_country`, `/add_region` |
+| POST | `/country_details`, `/region_details`, `/edit_country`, `/edit_region` |
+| POST | `/save_country_details`, `/update_country_details`, `/update_country_status`, and corresponding region actions |
+
+### Existing databases
+
+1. Run `npm run regions:migrate` against the intended database. It reports record counts, existing administrators and locations, unresolved relationships, and any proposed updates. This command is read-only.
+2. Approve one existing active type-0 administrator by MongoDB ID for the global bootstrap. Pause old writers before applying an approved manifest. First apply a manifest containing just `bootstrap_admin_id`. Run `npm run seed:menus` and `npm run seed:master_data -- --indexes-only`, then start the updated admin. An older account without a valid assignment or approved global access is denied by the new middleware.
+3. Sign in as the approved Global General Admin and add the required countries and regions. Extend the manifest with the approved city and administrator mappings, using MongoDB ObjectIds. For each city, choose its operational region independently.
+4. Run `npm run regions:migrate -- <manifest.json>` and review the resulting plan. After approval, pause writers again, then run `npm run regions:migrate -- <manifest.json> --apply`. The migration uses a transaction and changes geographical fields only on operational records. It preserves document IDs, source references, quantities, and monetary values. Unresolved records stay unavailable to scoped accounts. Legacy price history without a city needs a separately verified city assignment. Historical system-wide audit records stay global.
+
+```json
+{
+  "bootstrap_admin_id": "<approved existing admin ObjectId>",
+  "city_regions": { "<city ObjectId>": "<region ObjectId>" },
+  "admin_regions": { "<admin ObjectId>": "<region ObjectId>" }
+}
+```
+
+### Manual verification
+
+Create one country with two operational regions and a second country with another region in a test database. Assign cities and warehouses in each. Sign in as a Regional Admin and verify the city, purchase, receipt, and inventory views and totals cover only that region. Create a Sub Admin there and verify that the same records also require the relevant menu grant. Use a known foreign purchase ID on a protected POST and verify access is denied. Confirm a purchase and receipt in the assigned region, then check that another region sees neither record.
 
 ## Run
 

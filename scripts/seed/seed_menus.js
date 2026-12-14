@@ -14,6 +14,12 @@ const menu_groups = [
       { title: 'Add City', url: '/add_city', is_hidden: true, sort_order: 11 },
       { title: 'Edit City', url: '/edit_city', is_hidden: true, sort_order: 12 },
       { title: 'City Details', url: '/city_details', is_hidden: true, sort_order: 13 },
+      { title: 'Countries', url: '/country_list', sort_order: 0 },
+      { title: 'Regions', url: '/region_list', sort_order: 0 },
+      ...[
+        ['Add Country', '/add_country'], ['Edit Country', '/edit_country'], ['Country Details', '/country_details'],
+        ['Add Region', '/add_region'], ['Edit Region', '/edit_region'], ['Region Details', '/region_details'],
+      ].map(([title, url], index) => ({ title, url, is_hidden: true, sort_order: 14 + index })),
     ],
   },
   {

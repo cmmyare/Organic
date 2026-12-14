@@ -55,6 +55,7 @@ Days 03–04 slipped (founder availability). From **Dec 08** the calendar is acc
 | Dec 09 | 05 Products (finish) + 06 Pricing | Permanent coding/filter standards, Product Management completion, product prices (retail/wholesale, history, scheduling), shared price calculation. |
 | Dec 10 | 07 Cities and procurement | City management and dynamic procurement charges, warehouse city IDs, city pricing, suppliers, purchase drafts, confirmation, cancellation, and purchase history. |
 | After Day 07 | 08 Receiving and inventory | Scope and schedule pending founder review. |
+| Dec 13, 2026 | 08.1 Country, region and regional administration | Establish geography, isolate regional data, and approve the existing administrator bootstrap and city mappings before activating the upgraded deployment. Day 09 Inventory Operations follows review. |
 
 ## Milestones
 

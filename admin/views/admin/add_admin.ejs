@@ -37,13 +37,18 @@
           <div class="col-md-6">
             <label class="form-label" for="admin_type">Type</label>
             <select class="form-select" id="admin_type" name="type">
-              <option value="0" <%= type === 0 ? 'selected' : '' %>>Admin</option>
+              <% if (admin.can_view_all_regions) { %><option value="0" <%= type === 0 ? 'selected' : '' %>>Admin</option><% } %>
               <option value="1" <%= type === 1 ? 'selected' : '' %>>Sub Admin</option>
             </select>
             <div class="invalid-feedback"></div>
           </div>
         </div>
 
+        <% if (admin.can_view_all_regions) { %><div id="global_scope_option" class="form-check mt-3">
+          <input class="form-check-input" id="can_view_all_regions" name="can_view_all_regions" type="checkbox" <% if (target?.can_view_all_regions) { %>checked<% } %>>
+          <label class="form-check-label" for="can_view_all_regions">Can View All Regions</label>
+        </div><% } %>
+        <%- include('../partials/geography_fields', { column: 'col-md-6', country_id: target?.country_id ?? admin.country_id, region_id: target?.region_id ?? admin.region_id, locked: !admin.can_view_all_regions }) %>
         <section id="permission_section" class="mt-4 <%= type === 1 ? '' : 'd-none' %>" aria-labelledby="permission_title">
           <h2 class="h6" id="permission_title">Page permissions</h2>
           <p class="small text-secondary">A Sub Admin can open only the pages ticked here. "Additional" pages are not shown in the sidebar.</p>

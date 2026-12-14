@@ -29,7 +29,8 @@
           <label class="form-label small mb-1" for="to_date">Effective to</label>
           <input type="date" class="form-control form-control-sm" id="to_date" name="to_date" value="<%= filters.to_date %>">
         </div>
-        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All cities', options: [['unassigned', 'Unassigned legacy prices'], ...cities.map((city) => [city._id, city.name_en])], selected: filters.city_id }) %>
+        <%- include('../partials/geography_filters') %>
+        <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All cities', options: [['unassigned', 'Unassigned legacy prices'], ...cities.map((city) => [city._id, city.name_en, city.region_id, city.country_id])], selected: filters.city_id }) %>
       </div>
       <%- include('../partials/pagination', { base_url: '/product_price_history' }) %>
     </form>

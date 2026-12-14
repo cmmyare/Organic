@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 import { charge_operations, charge_methods } from '../constants/procurement.js';
 import { name_collation } from '../constants/name_collation.js';
 
@@ -42,5 +43,6 @@ const city_schema = new mongoose.Schema({
 city_schema.index({ name_en: 1 }, { unique: true, collation: name_collation });
 city_schema.index({ name_so: 1 }, { unique: true, collation: name_collation });
 
+city_schema.plugin(regional_scope, { index: { name_en: 1 } });
 export const City = mongoose.model('city', city_schema);
 

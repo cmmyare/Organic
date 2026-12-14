@@ -1,4 +1,7 @@
 import mongoose from 'mongoose';
+import { regional_fields } from '../../shared/utils/regional_scope.js';
+import { PurchaseOrder } from '../../shared/models/purchase_order.js';
+import { geography_filter, geography_options } from '../middleware/geography.js';
 import { City } from '../../shared/models/city.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
@@ -17,6 +20,9 @@ export async function list_warehouse(req, res) {
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
 
   const filter = {};
+  const location = geography_filter(input, filter);
+  const city_id = mongoose.isObjectIdOrHexString(input.city_id) ? input.city_id : '';
+  if (city_id) filter.city_id = city_id;
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
@@ -27,12 +33,13 @@ export async function list_warehouse(req, res) {
   }
   if (status) filter.is_active = status === '1';
 
-  const [warehouses, total] = await Promise.all([
+  const [warehouses, total, city_options] = await Promise.all([
     Warehouse.find(filter).select(`${warehouse_fields} created_at`).populate('city_id', 'name_en').sort({ name: 1 }).skip((page - 1) * page_size).limit(page_size).lean(),
     Warehouse.countDocuments(filter),
+    City.find().select('name_en country_id region_id').sort('name_en').lean(),
   ]);
   return res.render('warehouse/warehouse_list', {
-    title: 'Warehouse List', warehouses, search_fields, filters: { q, search_by, status }, page, total, pages: Math.max(1, Math.ceil(total / page_size)),
+    title: 'Warehouse List', warehouses, city_options, search_fields, filters: { q, search_by, status, city_id, ...location }, geography: await geography_options(), page, total, pages: Math.max(1, Math.ceil(total / page_size)),
   });
 }
 
@@ -63,7 +70,9 @@ export async function save_warehouse_details(req, res) {
 
   const fields = {};
   if (!values.name) fields.name = 'Enter the warehouse name.';
-  if (!mongoose.isValidObjectId(values.city_id) || !await City.exists({ _id: values.city_id, is_active: true })) fields.city_id = 'Choose an active city.';
+  const city = mongoose.isObjectIdOrHexString(values.city_id) && await City.findOne({ _id: values.city_id, is_active: true }).select('country_id region_id').lean();
+  if (!city?.region_id) fields.city_id = 'Choose an active city with a region.';
+  Object.assign(values, regional_fields(city));
   if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
@@ -84,7 +93,7 @@ export async function save_warehouse_details(req, res) {
   }
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_created', target_type: 'warehouse', target_id: warehouse._id,
-    before: null, after: values, request_id: req.id,
+    before: null, after: values, request_id: req.id, ...regional_fields(values),
   });
   return res.status(201).json({ success: true, data: { id: String(warehouse._id), code: warehouse.code } });
 }
@@ -108,29 +117,27 @@ export async function update_warehouse_details(req, res) {
   if (!values.name) fields.name = 'Enter the warehouse name.';
   let city;
   const changing_city = String(before.city_id) !== values.city_id;
-  if (mongoose.isValidObjectId(values.city_id)) city = await City.findById(values.city_id).select('is_active').lean();
+  if (mongoose.isValidObjectId(values.city_id)) city = await City.findById(values.city_id).select('is_active country_id region_id').lean();
   if (!city) fields.city_id = 'Choose an active city.';
   else if (changing_city) {
-    if (!city.is_active) fields.city_id = 'Choose an active city.';
+    if (!city.is_active || !city.region_id) fields.city_id = 'Choose an active city with a region.';
     else if (before.city_id && await StorageZone.exists({ warehouse_id: before._id })) {
       fields.city_id = 'Move the storage zones before changing this warehouse’s city.';
     }
+    else if (await PurchaseOrder.exists({ warehouse_id: before._id })) fields.city_id = 'A warehouse with purchase history requires a controlled migration.';
   }
   if (values.contact_phone && !phone_pattern.test(values.contact_phone)) fields.contact_phone = 'Use digits, spaces and an optional leading +.';
   if (Object.keys(fields).length) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields }, request_id: req.id });
   }
 
-  const filter = { _id: before._id };
-  if (changing_city) {
-    if (before.__v === undefined) filter.__v = { $exists: false };
-    else filter.__v = before.__v;
-  }
-  const updated = await Warehouse.updateOne(filter, { $set: values });
+  const filter = { _id: before._id, __v: before.__v ?? { $exists: false } };
+  Object.assign(values, regional_fields(city));
+  const updated = await Warehouse.updateOne(filter, { $set: values, $inc: { __v: 1 } });
   if (!updated.matchedCount) return res.status(409).json({ success: false, error: { code: 'WAREHOUSE_CHANGED', message: 'The warehouse changed. Reload it and try again.' } });
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_updated', target_type: 'warehouse', target_id: before._id,
-    before, after: { ...values, code: before.code }, request_id: req.id,
+    before, after: { ...values, code: before.code }, request_id: req.id, ...regional_fields(changing_city ? null : values),
   });
   return res.json({ success: true, data: { id } });
 }
@@ -138,7 +145,7 @@ export async function update_warehouse_details(req, res) {
 export async function update_warehouse_status(req, res) {
   const id = String(req.body?.id || '');
   const value = String(req.body?.is_active);
-  const before = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select('is_active').lean() : null;
+  const before = mongoose.isValidObjectId(id) ? await Warehouse.findById(id).select('is_active country_id region_id').lean() : null;
   if (!before) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Warehouse not found.' }, request_id: req.id });
   if (value !== 'true' && value !== 'false') {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Invalid status.', fields: { is_active: 'Choose active or inactive.' } }, request_id: req.id });
@@ -148,7 +155,7 @@ export async function update_warehouse_status(req, res) {
   await Warehouse.updateOne({ _id: before._id }, { $set: { is_active } });
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'warehouse_status_changed', target_type: 'warehouse', target_id: before._id,
-    before: { is_active: before.is_active }, after: { is_active }, request_id: req.id,
+    before: { is_active: before.is_active }, after: { is_active }, request_id: req.id, ...regional_fields(before),
   });
   return res.json({ success: true, data: { id, is_active } });
 }

@@ -1,0 +1,15 @@
+<div class="js_geography_fields row g-3 m-0 p-0">
+  <div class="<%= column %>"><label for="country_id" class="form-label">Country</label>
+    <select class="form-select" id="country_id" name="country_id" <% if (locked) { %>disabled<% } else { %>required<% } %>>
+      <option value="">Choose a country</option>
+      <% for (const row of geography.countries) { %><option value="<%= row._id %>" <% if (String(row._id) === String(country_id)) { %>selected<% } %>><%= row.name_en %></option><% } %>
+    </select>
+  </div>
+  <div class="<%= column %>"><label for="region_id" class="form-label">Region</label>
+    <select class="form-select" id="region_id" name="region_id" <% if (locked) { %>disabled<% } else { %>required<% } %>>
+      <option value="">Choose a region</option>
+      <% for (const row of geography.regions) { %><option value="<%= row._id %>" data-parent-id="<%= row.country_id %>" <% if (String(row._id) === String(region_id)) { %>selected<% } %>><%= row.name_en %></option><% } %>
+    </select>
+    <div class="invalid-feedback"></div>
+  </div>
+</div>

@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 
 const product_price_schema = new mongoose.Schema(
   {
@@ -21,4 +22,5 @@ product_price_schema.index({ product_id: 1, city_id: 1, price_type: 1 }, { uniqu
 product_price_schema.index({ city_id: 1, price_type: 1, effective_from: -1 });
 product_price_schema.index({ created_at: -1 });
 
+product_price_schema.plugin(regional_scope, { index: { city_id: 1, product_id: 1 } });
 export const ProductPrice = mongoose.model('product_price', product_price_schema);

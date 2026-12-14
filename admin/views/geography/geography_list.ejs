@@ -1,0 +1,42 @@
+<%- include('../partials/layout_start') %>
+<h1 class="h4 mb-3"><%= title %></h1>
+<% if (admin.can_view_all_regions) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/add_<%= kind %>">Add <%= kind === 'country' ? 'Country' : 'Region' %></a></div><% } %>
+<div id="page_alert" class="alert alert-danger d-none" role="alert"></div>
+<form method="get" action="<%= base_url %>" class="origin-panel origin-filters">
+  <div class="row g-2">
+    <%- include('../partials/list_search') %>
+    <% if (kind === 'region' && admin.can_view_all_regions) { %>
+      <%- include('../partials/list_select', { name: 'country_id', label: 'Country', empty: 'All Countries', options: countries.map(row => [row._id, row.name_en]), selected: filters.country_id }) %>
+    <% } %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: [['1', 'Active'], ['0', 'Inactive']], selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination') %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm origin-table table-hover align-middle">
+  <thead><tr><th><%= kind === 'country' ? 'Country ID' : 'Region ID' %></th><th>English Name</th><th>Somali Name</th>
+    <% if (kind === 'region') { %><th>Country</th><% } %><th>Code</th><th>Status</th><th>Created At</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!records.length) { %><tr><td colspan="8" class="text-center py-4">No records found.</td></tr><% } %>
+    <% for (const row of records) { %><tr>
+      <td><%= row.unique_id %></td><td><%= row.name_en %></td><td><%= row.name_so %></td>
+      <% if (kind === 'region') { %><td><%= country_names.get(String(row.country_id)) ?? '—' %></td><% } %>
+      <td><%= row.country_code ?? row.code %></td><td><%= row.is_active ? 'Active' : 'Inactive' %></td><td><%= format_date(row.created_at) %></td>
+      <td><% if (admin.type === 0 || allowed_urls.has('/' + kind + '_details')) { %>
+        <div class="dropdown"><button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+          <ul class="dropdown-menu dropdown-menu-end">
+            <% for (const [path, label] of [['/' + kind + '_details', 'View Details'], ['/edit_' + kind, 'Edit']]) { %>
+              <% if (label === 'Edit' && !admin.can_view_all_regions) continue; %>
+              <li><form method="post" action="<%= path %>">
+                <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= row._id %>">
+                <button type="submit" class="dropdown-item"><%= label %></button>
+              </form></li>
+            <% } %>
+            <% if (admin.can_view_all_regions) { %><li><button type="button" class="dropdown-item js_post_action" data-url="/update_<%= kind %>_status"
+                data-id="<%= row._id %>" data-field="is_active" data-value="<%= !row.is_active %>"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li><% } %>
+          </ul>
+        </div>
+      <% } else { %>—<% } %></td>
+    </tr><% } %>
+  </tbody>
+</table></div></div>
+<%- include('../partials/layout_end') %>

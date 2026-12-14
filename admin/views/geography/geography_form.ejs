@@ -1,0 +1,24 @@
+<%- include('../partials/layout_start') %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/<%= kind %>_list">Back to list</a></div>
+<form class="origin-panel <% if (!details) { %>js_ajax_form<% } %>" data-url="/<%= record ? 'update' : 'save' %>_<%= kind %>_details" data-redirect="/<%= kind %>_list">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (record) { %><input type="hidden" name="id" value="<%= record._id %>"><p class="fw-semibold"><%= record.unique_id %></p><% } %>
+  <fieldset class="row g-3" <% if (details) { %>disabled<% } %>>
+    <% if (kind === 'region') { %><div class="col-md-4">
+      <label for="country_id" class="form-label">Country</label>
+      <select class="form-select" id="country_id" name="country_id" required><option value="">Choose a country</option>
+        <% for (const country of countries) { %><option value="<%= country._id %>" <% if (String(record?.country_id) === String(country._id)) { %>selected<% } %>><%= country.name_en %></option><% } %>
+      </select>
+    </div><% } %>
+    <% const inputs = [['name_en', 'English name', 100], ['name_so', 'Somali name', 100]];
+    if (kind === 'country') inputs.push(['country_code', 'Country code', 2], ['phone_code', 'Phone code', 4], ['currency', 'Currency code', 3], ['timezone', 'Time zone', 100]);
+    else inputs.push(['code', 'Region code', 20], ['description', 'Description', 500]); %>
+    <% for (const [name, label, limit] of inputs) { %><div class="col-md-4">
+      <label class="form-label" for="<%= name %>"><%= label %></label>
+      <input class="form-control" id="<%= name %>" name="<%= name %>" maxlength="<%= limit %>" value="<%= record?.[name] ?? '' %>" <% if (name !== 'description') { %>required<% } %>>
+    </div><% } %>
+    <div class="col-12"><label><input type="checkbox" name="is_active" class="form-check-input" <% if (record?.is_active !== false) { %>checked<% } %>> Active</label></div>
+  </fieldset>
+  <% if (!details) { %><div class="origin-form-footer"><button type="submit" class="btn btn-origin">Save</button></div><% } %>
+</form>
+<%- include('../partials/layout_end') %>

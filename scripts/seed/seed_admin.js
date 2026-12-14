@@ -30,7 +30,7 @@ try {
     console.error('A general admin (type 0) already exists. Seed is one-time only; nothing changed.');
     process.exitCode = 1;
   } else {
-    await Admin.create({ name, email_normalized: email, password: createHash('md5').update(password).digest('hex'), type: 0 });
+    await Admin.create({ name, email_normalized: email, password: createHash('md5').update(password).digest('hex'), type: 0, can_view_all_regions: true });
     console.log(`General admin created: ${email}`);
   }
 } finally {

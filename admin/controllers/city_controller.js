@@ -4,9 +4,13 @@ import { ActivityLog } from '../../shared/models/activity_log.js';
 import { charge_methods, charge_operations, valid_code } from '../../shared/constants/procurement.js';
 import { parse_scaled_decimal } from '../../shared/services/procurement.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
+import { Country } from '../../shared/models/country.js';
+import { Region } from '../../shared/models/region.js';
+import { regional_fields } from '../../shared/utils/regional_scope.js';
+import { geography_filter, geography_options } from '../middleware/geography.js';
 
 const search_fields = { name_en: 'English name', name_so: 'Somali name', code: 'Code', unique_id: 'ID' };
-const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types created_by updated_by created_at updated_at __v';
+const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types created_by updated_by created_at updated_at __v country_id region_id';
 
 export async function list_city(req, res) {
   const q = String(req.query.q || '').trim().slice(0, 100);
@@ -15,30 +19,33 @@ export async function list_city(req, res) {
   const currency = req.query.currency === 'USD' ? 'USD' : '';
   const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
   const filter = {};
+  const location = geography_filter(req.query, filter);
   if (q) {
     const pattern = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     filter.$or = (search_by ? [search_by] : Object.keys(search_fields)).map((field) => ({ [field]: pattern }));
   }
   if (status) filter.is_active = status === '1';
   if (currency) filter.currency = currency;
-  const [cities, total] = await Promise.all([
-    City.find(filter).select('unique_id name_en name_so code currency is_active created_at')
+  const [cities, total, geography] = await Promise.all([
+    City.find(filter).select('unique_id name_en name_so code currency is_active created_at country_id region_id')
       .sort({ name_en: 1, _id: 1 }).skip((page - 1) * 20).limit(20).lean(),
     City.countDocuments(filter),
+    geography_options(),
   ]);
-  return res.render('city/city_list', { title: 'Cities', cities, search_fields, filters: { q, search_by, status, currency }, page, total, pages: Math.max(1, Math.ceil(total / 20)) });
+  return res.render('city/city_list', { title: 'Cities', cities, geography, search_fields, filters: { q, search_by, status, currency, ...location }, page, total, pages: Math.max(1, Math.ceil(total / 20)) });
 }
 
 export async function city_form(req, res) {
   const editing = req.path !== '/add_city';
   const details = req.path === '/city_details';
-  const id = String(req.query.id || '');
+  const id = String(req.body?.id ?? '');
   const city = editing && mongoose.isValidObjectId(id) ? await City.findById(id).lean() : null;
   if (editing && !city) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'City not found.' });
   const title = details ? `City Details — ${city.name_en}` : city ? `Edit City — ${city.name_en}` : 'Add City';
   let storage_types = [];
   if (Array.isArray(city?.storage_types)) storage_types = city.storage_types;
-  return res.render('city/city_form', { title, active_url: '/city_list', city, details, charge_methods, charge_operations, storage_types });
+  const geography = await geography_options(!editing && req.admin.can_view_all_regions);
+  return res.render('city/city_form', { title, active_url: '/city_list', city, details, charge_methods, charge_operations, storage_types, geography });
 }
 
 export async function save_city(req, res) {
@@ -52,6 +59,15 @@ export async function save_city(req, res) {
   const code = String(body.code || '').trim().toUpperCase();
   const timezone = String(body.timezone || '').trim();
   const fields = {};
+  let location = regional_fields(before);
+  if (!before) {
+    location = regional_fields(req.admin);
+    if (req.admin.can_view_all_regions) location = regional_fields(body);
+  }
+  for (const field of ['country_id', 'region_id']) {
+    if (!before && !mongoose.isObjectIdOrHexString(location[field])) fields[field] = 'Choose a valid country and region.';
+    if (body[field] && String(body[field]) !== String(location[field])) fields[field] = 'The selected city geography cannot be changed here.';
+  }
   if (!name_en || name_en.length > 100) fields.name_en = 'Enter an English name of up to 100 characters.';
   if (!name_so || name_so.length > 100) fields.name_so = 'Enter a Somali name of up to 100 characters.';
   if (!/^[A-Z][A-Z0-9_-]{1,19}$/.test(code)) fields.code = 'Use 2–20 capital letters, digits, - or _.';
@@ -59,7 +75,7 @@ export async function save_city(req, res) {
     if (!timezone || /^[+-]/.test(timezone)) throw new RangeError('Invalid timezone');
     new Intl.DateTimeFormat('en', { timeZone: timezone });
   } catch {
-    fields.timezone = 'Enter a valid time zone, such as Africa/Mogadishu.';
+    fields.timezone = 'Enter a valid time zone identifier.';
   }
   if (body.is_active !== true && body.is_active !== false) fields.is_active = 'Choose an active status.';
   if (before && body.revision !== before.procurement_revision) {
@@ -145,42 +161,37 @@ export async function save_city(req, res) {
 
   const values = {
     name_en, name_so, code,
-    currency: 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id,
+    currency: before?.currency ?? 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id,
   };
   if (body.storage_types !== undefined) values.storage_types = storage_types;
   let city;
+  const session = await mongoose.startSession();
   try {
-    if (before) {
-      const query = City.findOneAndUpdate({ _id: id, procurement_revision: body.revision },
-        { $set: values, $inc: { procurement_revision: 1 } }, { returnDocument: 'after', runValidators: true }).lean();
-      if (existing.size) {
-        const session = await mongoose.startSession();
-        try {
-          city = await session.withTransaction(async () => {
-            const used = await StorageZone.exists({ storage_type_id: { $in: [...existing.values()] } }).session(session);
-            if (used) return false;
-            return await query.clone().session(session);
-          });
-        } finally {
-          await session.endSession();
-        }
-        if (city === false) return res.status(409).json({ success: false, error: { code: 'STORAGE_TYPE_IN_USE', message: 'A storage zone uses this type. Disable the type instead.', fields: { storage_types: 'Disable types used by existing zones.' } } });
-      } else {
-        city = await query;
+    city = await session.withTransaction(async () => {
+      if (existing.size && await StorageZone.exists({ storage_type_id: { $in: [...existing.values()] } }).session(session)) return 'storage';
+      if (location.region_id && (values.is_active || !before)) {
+        if (!await Country.exists({ _id: location.country_id, is_active: true }).session(session)) return 'geography';
+        const region = await Region.updateOne({ _id: location.region_id, country_id: location.country_id, is_active: true },
+          { $inc: { __v: 1 } }, { session, timestamps: false });
+        if (!region.matchedCount) return 'geography';
       }
-      if (!city) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
-    } else {
+      if (before) return City.findOneAndUpdate({ _id: id, procurement_revision: body.revision },
+        { $set: values, $inc: { procurement_revision: 1 } }, { session, returnDocument: 'after', runValidators: true }).lean();
       const _id = new mongoose.Types.ObjectId();
-      city = await City.create({ _id, unique_id: `CITY-${_id.toString().toUpperCase()}`, ...values, created_by: req.admin._id });
-    }
+      const [created] = await City.create([{ _id, unique_id: 'CITY-' + _id.toString().toUpperCase(), ...values, ...location, created_by: req.admin._id }], { session });
+      return created;
+    });
+    if (city === 'geography') return res.status(400).json({ success: false, error: { code: 'INVALID_REGION', message: 'Choose an active region in the selected country.' } });
+    if (city === 'storage') return res.status(409).json({ success: false, error: { code: 'STORAGE_TYPE_IN_USE', message: 'A storage zone uses this type. Disable the type instead.', fields: { storage_types: 'Disable types used by existing zones.' } } });
+    if (!city) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
   } catch (error) {
     if (error.code !== 11000) throw error;
     const field = Object.keys(error.keyPattern || {})[0] || 'code';
     return res.status(409).json({ success: false, error: { code: 'DUPLICATE', message: 'A city already uses that code or name.', fields: { [field]: 'Already in use.' } } });
-  }
+  } finally { await session.endSession(); }
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: before ? 'city_updated' : 'city_created', target_type: 'city',
-    target_id: city._id, before, after: values, request_id: req.id,
+    target_id: city._id, before, after: values, request_id: req.id, ...regional_fields(city),
   });
   const previous_charges = new Map((before?.procurement_settings || []).map((row) => [String(row._id), row]));
   const changes = [];
@@ -201,7 +212,7 @@ export async function save_city(req, res) {
   if (before && before.is_active !== city.is_active) {
     changes.push({ admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_status_changed', target_type: 'city', target_id: city._id, before: { is_active: before.is_active }, after: { is_active: city.is_active }, request_id: req.id });
   }
-  if (changes.length) await ActivityLog.insertMany(changes);
+  if (changes.length) await ActivityLog.insertMany(changes.map((change) => ({ ...change, ...regional_fields(city) })));
   return res.status(before ? 200 : 201).json({ success: true, data: { id: city._id } });
 }
 
@@ -212,12 +223,25 @@ export async function update_city_status(req, res) {
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Choose a valid city and status.' } });
   }
   const is_active = value === 'true';
-  const before = await City.findOneAndUpdate({ _id: id, is_active: !is_active },
-    { $set: { is_active, updated_by: req.admin._id }, $inc: { procurement_revision: 1 } }).select('is_active').lean();
+  const session = await mongoose.startSession();
+  let before;
+  try {
+    before = await session.withTransaction(async () => {
+      const city = await City.findOne({ _id: id, is_active: !is_active }).session(session).select('is_active country_id region_id').lean();
+      if (!city) return null;
+      if (is_active && city.region_id) {
+        if (!await Country.exists({ _id: city.country_id, is_active: true }).session(session)) return null;
+        const region = await Region.updateOne({ _id: city.region_id, country_id: city.country_id, is_active: true }, { $inc: { __v: 1 } }, { session, timestamps: false });
+        if (!region.matchedCount) return null;
+      }
+      await City.updateOne({ _id: id }, { $set: { is_active, updated_by: req.admin._id }, $inc: { procurement_revision: 1 } }, { session });
+      return city;
+    });
+  } finally { await session.endSession(); }
   if (!before) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'City unavailable or already has this status.' } });
   await ActivityLog.create({
     admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_status_changed', target_type: 'city',
-    target_id: id, before: { is_active: before.is_active }, after: { is_active }, request_id: req.id,
+    target_id: id, before: { is_active: before.is_active }, after: { is_active }, request_id: req.id, ...regional_fields(before),
   });
   return res.json({ success: true });
 }

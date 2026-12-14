@@ -1,4 +1,6 @@
 import mongoose from 'mongoose';
+import { regional_fields } from '../../shared/utils/regional_scope.js';
+import { geography_filter, geography_options } from '../middleware/geography.js';
 import { City } from '../../shared/models/city.js';
 import { Supplier } from '../../shared/models/supplier.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
@@ -24,6 +26,7 @@ export async function list_purchase_order(req, res) {
   const filters = { q, search_by, status, city_id: '', supplier_id: '', warehouse_id: '', from_date: '', to_date: '' };
   const page = Math.max(1, Number.parseInt(input.page, 10) || 1);
   const filter = {};
+  Object.assign(filters, geography_filter(input, filter));
   for (const field of ['city_id', 'supplier_id', 'warehouse_id']) {
     const value = input[field];
     if (typeof value !== 'string') continue;
@@ -51,9 +54,9 @@ export async function list_purchase_order(req, res) {
     PurchaseOrder.find(filter).select('unique_id city_id city_name supplier_snapshot.name warehouse_id warehouse_name items.product_id purchase_date expected_delivery_date total_amount_cents status receipt_count created_by revision')
       .populate('created_by', 'name').sort({ purchase_date: -1, _id: -1 }).skip((page - 1) * 20).limit(20).lean(),
     PurchaseOrder.countDocuments(filter),
-    City.find().select('name_en is_active').sort({ name_en: 1 }).lean(),
+    City.find().select('name_en is_active country_id region_id').sort({ name_en: 1 }).lean(),
     history ? [] : Supplier.find().select('name').sort({ name: 1 }).lean(),
-    Warehouse.find(filter.city_id ? { city_id: filter.city_id } : {}).select('name city_id is_active').sort({ name: 1 }).lean(),
+    Warehouse.find(filter.city_id ? { city_id: filter.city_id } : {}).select('name city_id is_active country_id region_id').sort({ name: 1 }).lean(),
   ]);
   const active_cities = new Set(cities.filter((city) => city.is_active).map((city) => String(city._id)));
   const warehouse_cities = new Map(warehouses.filter((warehouse) => warehouse.is_active).map((warehouse) => [String(warehouse._id), String(warehouse.city_id)]));
@@ -64,7 +67,7 @@ export async function list_purchase_order(req, res) {
   return res.render('purchase_order/purchase_order_list', {
     title: history ? `Purchase History — ${selected_supplier.name}` : 'Purchase Orders',
     active_url: history ? '/supplier_list' : '/purchase_order_list', base_url: req.path, history, orders, cities, suppliers, warehouses, filters,
-    search_fields, purchase_statuses, page, total, pages: Math.max(1, Math.ceil(total / 20)),
+    search_fields, purchase_statuses, page, total, pages: Math.max(1, Math.ceil(total / 20)), geography: await geography_options(),
   });
 }
 
@@ -189,7 +192,7 @@ export async function save_purchase_order(req, res) {
           !Array.isArray(input.charges) || input.charges.length > 40) {
         return { message: 'Provide 1–100 purchase items and up to 40 charge inputs.' };
       }
-      const city = await City.findById(city_id).select('name_en currency is_active procurement_revision procurement_settings').session(session).lean();
+      const city = await City.findById(city_id).select('name_en currency is_active procurement_revision procurement_settings country_id region_id').session(session).lean();
       if (!city?.is_active) return { message: 'Select an active city.' };
       if (city.procurement_revision !== input.procurement_revision) {
         return { status: 409, code: 'CONFIGURATION_CHANGED', message: 'City charges changed. Reload the settings and review the purchase.' };
@@ -198,7 +201,8 @@ export async function save_purchase_order(req, res) {
           input.review_configuration !== city.procurement_revision) {
         return { status: 409, code: 'CONFIGURATION_CHANGED', message: 'Review the updated charges before saving this draft.' };
       }
-      const warehouse = await Warehouse.findOne({ _id: warehouse_id, city_id, is_active: true }).select('name').session(session).lean();
+      if (!city.region_id) return { message: 'Map this city to a country and region before saving purchases.' };
+      const warehouse = await Warehouse.findOne({ _id: warehouse_id, city_id, is_active: true, ...regional_fields(city) }).select('name').session(session).lean();
       const supplier = await Supplier.findOne({ _id: supplier_id, city_ids: city_id, is_active: true })
         .select('name contact_name phone email location').session(session).lean();
       if (!warehouse || !supplier) return { message: 'Select an active warehouse and supplier that serve this city.' };
@@ -318,7 +322,9 @@ export async function save_purchase_order(req, res) {
 
       // Write to the configuration document so a concurrent city edit conflicts with this transaction.
       await City.updateOne({ _id: city._id }, { $inc: { purchase_write_version: 1 } }, { session, timestamps: false });
+      await Warehouse.updateOne({ _id: warehouse._id }, { $inc: { __v: 1 } }, { session, timestamps: false });
       const values = {
+        ...regional_fields(city),
         city_id, supplier_id, warehouse_id, city_name: city.name_en, warehouse_name: warehouse.name,
         supplier_snapshot: { name: supplier.name, contact_name: supplier.contact_name, phone: supplier.phone, email: supplier.email, location: supplier.location },
         purchase_date, expected_delivery_date, items, ...totals, subtotal_cents, currency: city.currency,
@@ -349,6 +355,7 @@ export async function save_purchase_order(req, res) {
       await ActivityLog.insertMany(actions.map((action) => ({
         admin_id: req.admin._id, admin_name: req.admin.name, action, target_type: 'purchase_order', target_id: order_id,
         before, after: values, request_id: req.id,
+        ...regional_fields(before?.region_id && String(before.region_id) !== String(city.region_id) ? null : city),
       })), { session });
       return null;
     });
@@ -374,11 +381,11 @@ export async function cancel_purchase_order(req, res) {
     cancelled = await session.withTransaction(async () => {
       const values = { status: 4, cancellation_reason: reason, cancelled_at: new Date(), cancelled_by: req.admin._id, updated_by: req.admin._id };
       const before = await PurchaseOrder.findOneAndUpdate({ _id: id, revision, status: { $in: [0, 1] }, receipt_count: 0 },
-        { $set: values, $inc: { revision: 1 } }, { session }).select('status receipt_count').lean();
+        { $set: values, $inc: { revision: 1 } }, { session }).select('status receipt_count country_id region_id').lean();
       if (!before) return false;
       await ActivityLog.create([{
         admin_id: req.admin._id, admin_name: req.admin.name, action: 'purchase_order_cancelled', target_type: 'purchase_order',
-        target_id: id, before, after: values, request_id: req.id,
+        target_id: id, before, after: values, request_id: req.id, ...regional_fields(before),
       }], { session });
       return true;
     });

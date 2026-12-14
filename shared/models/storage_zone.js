@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { regional_scope } from '../utils/regional_scope.js';
 
 const storage_zone_schema = new mongoose.Schema(
   {
@@ -18,4 +19,5 @@ storage_zone_schema.index({ code: 1 }, {
   unique: true, partialFilterExpression: { code: { $gte: 'STR-0', $lt: 'STR-:' } },
 });
 
+storage_zone_schema.plugin(regional_scope, { index: { warehouse_id: 1 } });
 export const StorageZone = mongoose.model('storage_zone', storage_zone_schema);

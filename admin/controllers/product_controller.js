@@ -43,7 +43,7 @@ export async function list_product(req, res) {
     Unit.find({}).select('code name_en').sort({ code: 1 }).lean(),
     City.find().select('name_en code').sort({ name_en: 1 }).lean(),
   ]);
-  const city = input.city_id ? cities.find((row) => String(row._id) === input.city_id) : cities.find((row) => row.code === 'MGQ') || cities[0];
+  const city = input.city_id ? cities.find((row) => String(row._id) === input.city_id) : cities[0];
   const city_id = city?._id || null;
   const prices = await get_current_prices(products.map((product) => product._id), new Date(), city_id);
   return res.render('product/product_list', {
@@ -77,14 +77,14 @@ export async function edit_product(req, res) {
 }
 
 export async function product_details(req, res) {
-  const id = String(req.body?.id || req.query.id || '');
+  const id = String(req.body?.id ?? '');
   const product = mongoose.isValidObjectId(id)
     ? await Product.findById(id).select(`${product_fields} created_at updated_at`)
       .populate('category_id', 'name_en name_so is_active').populate('selling_unit_id', unit_fields).lean()
     : null;
   if (!product) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Product not found.' });
-  const city_id = String(req.query.city_id || '');
-  const city = city_id && !mongoose.isValidObjectId(city_id) ? null : await City.findOne(city_id ? { _id: city_id } : { code: 'MGQ' }).select('name_en').lean();
+  const city_id = String(req.body?.city_id ?? '');
+  const city = city_id && !mongoose.isValidObjectId(city_id) ? null : await City.findOne(city_id ? { _id: city_id } : { is_active: true }).sort({ name_en: 1, _id: 1 }).select('name_en').lean();
   const prices = await get_current_prices([product._id], new Date(), city?._id || null);
   return res.render('product/product_details', { title: 'Product Details', active_url: '/product_list', product, city, current: prices[String(product._id)] || {} });
 }
