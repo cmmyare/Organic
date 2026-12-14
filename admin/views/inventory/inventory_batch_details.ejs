@@ -17,20 +17,38 @@
       ['Purchase', receipt?.purchase_id], ['Supplier', receipt?.supplier_name], ['Product', batch.product_name + ' · ' + batch.sku],
       ['City', batch.city?.name_en], ['Warehouse', batch.warehouse?.name], ['Storage zone', batch.zone?.name],
       ['Quality', batch_quality_statuses[batch.quality_status]], ['Status', batch_statuses[batch.status]], ['Received', format_date(batch.received_at)],
-      ['Harvest', batch.harvest_date?.toISOString().slice(0, 10)], ['Expiry', batch.expiry_date?.toISOString().slice(0, 10) ?? 'No expiry date'],
-      ['Acquisition cost', format_money(batch.total_cost_cents)], ['Remaining value', format_money(batch.remaining_cost_cents)],
-      ['Acquisition cost per ' + batch.selling_unit_code, '$' + (batch.total_cost_cents / batch.initial_quantity_base * batch.selling_conversion_factor / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 9 })],
+      ['Harvest', batch.harvest_date?.toISOString().slice(0, 10)], ['Expiry', batch.expiry_date?.toISOString().slice(0, 10)],
+      ['Expiry Status', expiry_states[batch.expiry_state]], ['Source Batch', source_batch?.unique_id],
+      ['Acquisition cost', format_money(batch.total_cost_cents, batch.currency)], ['Remaining value', format_money(batch.remaining_cost_cents, batch.currency)],
+      ['Acquisition cost per ' + batch.selling_unit_code, (batch.total_cost_cents / batch.initial_quantity_base * batch.selling_conversion_factor / 100)
+        .toLocaleString('en-US', { style: 'currency', currency: batch.currency, minimumFractionDigits: 2, maximumFractionDigits: 9 })],
     ]) { if (value) { %><dt class="col-md-3"><%= label %></dt><dd class="col-md-9"><%= value %></dd><% } } %>
     <% for (const [label, value] of [['Received quantity', batch.initial_quantity_base], ['On hand', batch.quantity_on_hand_base], ['Reserved', batch.reserved_quantity_base], ['Available', batch.available]]) { %>
       <dt class="col-md-3"><%= label %></dt><dd class="col-md-9"><%= format_inventory_qty(value, batch.selling_conversion_factor, batch.selling_unit_code) %></dd>
     <% } %>
   </dl>
 </section>
-<section class="origin-panel">
+<section class="origin-panel mb-3">
   <h2 class="h5">Stock Movements</h2>
   <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Movement ID</th><th>Type</th><th>Quantity</th><th>Recorded</th></tr></thead>
-    <tbody><% for (const movement of movements) { %><tr><td><%= movement.unique_id %></td><td>Receive</td>
+    <tbody><% for (const movement of movements) { %><tr><td><% if (can('/stock_movement_details')) { %><form method="post" action="/stock_movement_details">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= movement._id %>">
+      <button class="btn btn-link p-0" type="submit"><%= movement.unique_id %></button>
+    </form><% } else { %><%= movement.unique_id %><% } %></td><td><%= movement_types[movement.movement_type] %></td>
       <td><%= format_inventory_qty(movement.quantity_base, batch.selling_conversion_factor, batch.selling_unit_code) %></td><td><%= format_date(movement.created_at) %></td></tr><% } %></tbody>
   </table></div>
 </section>
+<% if (inspections.length) { %>
+  <section class="origin-panel"><h2 class="h5">Quality Inspections</h2>
+    <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Inspection</th><th>Approved</th><th>Rejected</th><th>Uninspected</th><th>Recorded</th></tr></thead>
+      <tbody><% for (const inspection of inspections) { %><tr><td><% if (can('/quality_inspection_details')) { %>
+        <form method="post" action="/quality_inspection_details"><input type="hidden" name="_csrf" value="<%= csrf_token %>">
+          <input type="hidden" name="id" value="<%= inspection._id %>"><button class="btn btn-link p-0" type="submit"><%= inspection.unique_id %></button></form>
+        <% } else { %><%= inspection.unique_id %><% } %></td>
+        <% for (const field of ['approved_quantity_base', 'rejected_quantity_base', 'uninspected_quantity_base']) { %>
+          <td><%= format_inventory_qty(inspection[field], batch.selling_conversion_factor, batch.selling_unit_code) %></td>
+        <% } %><td><%= format_date(inspection.created_at) %></td></tr><% } %></tbody>
+    </table></div>
+  </section>
+<% } %>
 <%- include('../partials/layout_end') %>

@@ -171,11 +171,23 @@ Purchase statuses store `0` Draft, `1` Ordered, `2` Partially Received, `3` Rece
 
 Each receipt has an `SR-N` ID and immutable line snapshots. Accepted and held quantities create separate `BCH-N` batches with one RECEIVE movement per batch. Rejected quantities and their costs remain on the receipt. Receipts, batches, movements, purchase updates and activity logs commit atomically on MongoDB. A purchase revision and unique per-purchase idempotency key protect against oversubmission and duplicate stock.
 
-New assignments use active zones and enabled storage types in the purchase warehouse's city. A disabled storage type preserves prior stock. Availability counts accepted, active, unexpired stock in operational locations, less reserved quantities. Batches with no expiry date can be available and are flagged separately. Held stock uses its own quality status. Stock Overview groups actual batches by product, city and warehouse, and checks low-stock thresholds against available quantities.
+New assignments use active zones and enabled storage types in the purchase warehouse's city. A disabled storage type preserves prior stock. Stock Overview groups physical and available quantities by product, city, warehouse, and acquisition currency. It evaluates low-stock thresholds against available quantities.
 
 Acquisition costs use the confirmed purchase total. Net charges are spread by line subtotal, with an equal line allocation if the subtotal is zero. Each partial receipt takes the difference between cumulative rounded shares so the last receipt reconciles every cent. The receipt splits that cost by actual accepted, held and rejected base quantities. When a package contains no usable or rejected units to count, its cost is recorded as unresolved on the receipt. Current procurement settings and selling prices do not enter this calculation.
 
-Day 08 pages include Receive Stock, Stock Receipts, Inventory Batches and Stock Overview. The MongoDB Receive Stock grant covers confirmation independently of purchase and inventory viewing grants. Later modules add hold release, adjustments, transfers, wastage, reservations, dispatch and FEFO selection.
+Day 08 pages include Receive Stock, Stock Receipts, Inventory Batches and Stock Overview. The MongoDB Receive Stock grant covers confirmation independently of purchase and inventory viewing grants.
+
+### Day 09 regional inventory operations
+
+Edit City saves embedded `adjustment_reasons` and `wastage_reasons` together with the existing city settings. Reasons start empty and have stable ObjectIds, names and active switches. Names are case-insensitively unique within each list. Confirmed operations retain the reason names used at confirmation. Referenced reasons can be disabled and retain their IDs. The city also controls advance expiry warnings and mandatory notes for adjustments and wastage.
+
+Administrators confirm physical-count adjustments (`ADJ-N`), wastage (`WST-N`), inspections (`QIN-N`) and same-warehouse transfers (`TRF-N`) from the batch workflow. Record locations come from the batch and verified parents. Regional and Sub Admin list, detail, filter and mutation requests use the same mandatory geography filter. A Sub Admin additionally needs the menu grant for each form, list or detail they use.
+
+Physical count adjustments use whole count units or whole grams. A reduction cannot go below reserved quantities. Increases require an explicit total added acquisition value and documented basis. Wastage removes unreserved units from physical stock, including held and expired units. Positive physical counts and wastage preserve quality restrictions. Proportional cost uses the remaining quantity and acquisition cost and rounds half up in integer cents. When all remaining units leave a batch, the entire remaining value leaves with them.
+
+Quality approvals move proportionate stock and cost into an accepted segment linked to the original batch. Expired stock cannot be released. Inspection rejections stay held and their disposal requires a separate wastage operation. Partial zone transfers create linked segments and preserve purchase, receipt and supplier references, prior dates, quality state and cost. Full transfers preserve the batch identity. Transfers and releases conserve warehouse stock and value. Confirmed operations, batch changes, signed-cost movement events and activity logs commit together. Conditional batch revisions and per-batch idempotency keys guard against stale and duplicate submissions.
+
+The expiry date remains valid until midnight starting the following day in the city's time zone. Derived states are Valid, Expiring Soon, Expired and No Expiry Date. The city controls the warning period and zero disables it. Expired stock remains physical until removed. Accepted, held, reserved and expired totals describe overlapping aspects of physical stock. Available stock requires accepted quality, an active batch, active operational locations, a permitted expiry state and a positive unreserved balance. Undated batches require the product's explicit `allow_no_expiry` setting, which starts disabled. The FEFO selector sorts eligible stock by expiry, receipt date and batch ID, with permitted undated batches last. Customer order creation, reservation and inter-warehouse distribution are future work.
 
 ## 07. Customers, delivery zones and contracts
 
@@ -279,8 +291,9 @@ immutable stock/payment history; index FKs per real queries; event collections i
 | product_prices | overlap guard per scope |
 | warehouses / storage_zones | `code` unique |
 | purchase_orders, stock_receipts | `unique_id` unique; receipts also unique by purchase and idempotency key |
-| inventory_batches | `unique_id` unique; unique receipt item and quality; location, product and expiry lookup |
-| stock_movements | `unique_id` unique; unique batch, movement type and reference |
+| inventory_batches | Unique `unique_id` and receipt/item/quality/source-operation combination. Original receiving batches use an empty source operation. Location, product and expiry indexes support inventory queries. |
+| inventory_operations | Unique `unique_id` and batch/idempotency key. City/reason index protects referenced reasons. Regional and global operation history indexes use operation type and time. |
+| stock_movements | Unique `unique_id` and batch/type/reference combination. Regional and global indexes support time-ordered movement history. |
 | contracts, order_schedules, orders, invoices | `number` unique |
 | customers | `phone_normalized` unique |
 | customer_addresses | ownership index |

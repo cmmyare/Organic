@@ -13,7 +13,7 @@ const search_fields = { sku: 'SKU', name_en: 'English name', name_so: 'Somali na
 const sku_pattern = /^[A-Z0-9][A-Z0-9_-]{1,39}$/;
 const max_qty = 100_000_000;
 const product_fields = 'name_en name_so sku category_id selling_unit_id minimum_qty_base increment_qty_base description image_key '
-  + 'low_stock_threshold_base storage_guidance allow_one_time_order allow_recurring_order allow_business_order is_active';
+  + 'low_stock_threshold_base storage_guidance allow_one_time_order allow_recurring_order allow_business_order allow_no_expiry is_active';
 const unit_fields = 'name_en code unit_type allow_decimal base_unit conversion_factor is_active';
 
 export async function list_product(req, res) {
@@ -105,6 +105,7 @@ export async function save_product_details(req, res) {
     allow_one_time_order: body.allow_one_time_order === true || body.allow_one_time_order === 'true',
     allow_recurring_order: body.allow_recurring_order === true || body.allow_recurring_order === 'true',
     allow_business_order: body.allow_business_order === true || body.allow_business_order === 'true',
+    allow_no_expiry: body.allow_no_expiry === true,
     is_active: body.is_active === undefined ? true : body.is_active === true || body.is_active === 'true' || body.is_active === '1',
   };
 
@@ -175,6 +176,7 @@ export async function update_product_details(req, res) {
     allow_recurring_order: body.allow_recurring_order === true || body.allow_recurring_order === 'true',
     allow_business_order: body.allow_business_order === true || body.allow_business_order === 'true',
   };
+  if (body.allow_no_expiry !== undefined) values.allow_no_expiry = body.allow_no_expiry === true;
 
   const fields = {};
   if (!values.name_en) fields.name_en = 'Enter the English name.';

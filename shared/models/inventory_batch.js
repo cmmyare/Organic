@@ -26,6 +26,11 @@ const inventory_batch_schema = new mongoose.Schema({
   reserved_quantity_base: { ...quantity, default: 0 },
   total_cost_cents: quantity,
   remaining_cost_cents: quantity,
+  currency: String,
+  source_batch_id: { type: object_id, ref: 'inventory_batch' },
+  source_operation_id: { type: object_id, ref: 'inventory_operation' },
+  revision: { ...quantity, default: 0 },
+  rejected_quantity_base: { ...quantity, default: 0 },
   received_at: { type: Date, required: true },
   harvest_date: Date,
   expiry_date: Date,
@@ -35,7 +40,7 @@ const inventory_batch_schema = new mongoose.Schema({
   created_by: { type: object_id, ref: 'admin', required: true },
 }, { collection: 'inventory_batches', timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } });
 
-inventory_batch_schema.index({ stock_receipt_id: 1, stock_receipt_item_id: 1, quality_status: 1 }, { unique: true });
+inventory_batch_schema.index({ stock_receipt_id: 1, stock_receipt_item_id: 1, quality_status: 1, source_operation_id: 1 }, { unique: true });
 inventory_batch_schema.index({ city_id: 1, warehouse_id: 1, product_id: 1, status: 1, quality_status: 1, expires_at: 1 });
 inventory_batch_schema.index({ storage_zone_id: 1, received_at: -1 });
 inventory_batch_schema.index({ product_id: 1 });

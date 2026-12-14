@@ -86,6 +86,10 @@
           <% }) %>
         </div>
         <div class="col-12">
+          <div class="form-check"><input class="form-check-input" type="checkbox" id="allow_no_expiry" name="allow_no_expiry" <% if (target?.allow_no_expiry) { %>checked<% } %>>
+            <label class="form-check-label" for="allow_no_expiry">Allow stock without an expiry date to be sold</label></div>
+        </div>
+        <div class="col-12">
           <span class="form-label d-block">Product image</span>
           <div class="alert alert-secondary small mb-0">Image upload is blocked: S3-compatible storage credentials are not configured yet.</div>
         </div>

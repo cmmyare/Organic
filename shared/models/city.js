@@ -30,6 +30,11 @@ const city_schema = new mongoose.Schema({
   timezone: { type: String, required: true },
   is_active: { type: Boolean, default: true },
   storage_types: { type: [storage_type_schema], default: [] },
+  adjustment_reasons: { type: [storage_type_schema], default: [] },
+  wastage_reasons: { type: [storage_type_schema], default: [] },
+  expiry_warning_days: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },
+  require_adjustment_notes: { type: Boolean, default: false },
+  require_wastage_notes: { type: Boolean, default: false },
   procurement_revision: { type: Number, default: 0 },
   purchase_write_version: { type: Number, default: 0, select: false },
   procurement_settings: {

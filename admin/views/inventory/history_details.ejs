@@ -1,0 +1,39 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path) || (path === '/quality_inspection_list' && allowed_urls.has('/quality_hold_list')); %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="<%= can(list_url) ? list_url : '/dashboard' %>">Back to list</a></div>
+<section class="origin-panel">
+  <h2 class="h5"><%= row.unique_id %></h2>
+  <dl class="row g-1 mb-0">
+    <% const qty_factor = row.selling_conversion_factor ?? batch?.selling_conversion_factor;
+      const unit = row.selling_unit_code ?? batch?.selling_unit_code;
+      const currency = row.currency ?? batch?.currency ?? receipt?.currency;
+      const cost_change = row.cost_change_cents ?? (row.movement_type === 0 ? batch?.total_cost_cents : undefined);
+      const disposal_date = row.disposal_at && new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeZone: city?.timezone ?? timezone }).format(row.disposal_at);
+      const values = [['Batch ID', row.batch_code ?? batch?.unique_id], ['Product', row.product_name ?? batch?.product_name],
+        ['City', city?.name_en], ['Warehouse', warehouse?.name], ['Storage Zone', zone?.name], ['Destination Zone', destination?.name],
+        ['Destination Batch', row.destination_batch_code], ['Type', movement_types[row.movement_type]],
+        ['Reason', row.reason_name], ['Disposal Date', disposal_date], ['Valuation Basis', row.valuation_basis],
+        ['Recorded By', row.performed_by_name ?? actor?.name], ['Recorded', format_date(row.created_at)], ['Notes', row.notes]];
+      if (receipt) values.push(['Stock Receipt', receipt.unique_id]);
+      if (operation) values.push(['Inventory Operation', operation.unique_id]);
+      const quantities = [['Quantity Before', row.quantity_before_base],
+        ['Quantity Change', row.quantity_change_base ?? (row.quantity_after_base - row.quantity_before_base)],
+        ['Quantity After', row.quantity_after_base], ['Reserved Quantity', row.reserved_quantity_base],
+        ['Approved Quantity', row.approved_quantity_base], ['Rejected Quantity', row.rejected_quantity_base],
+        ['Remaining Uninspected', row.uninspected_quantity_base]];
+      for (const [label, value] of quantities) {
+        if (value !== undefined) values.push([label, format_inventory_qty(value, qty_factor, unit)]);
+      }
+      for (const [label, value] of [['Starting Acquisition Value', row.cost_before_cents], ['Acquisition Cost Change', cost_change], ['Remaining Acquisition Value', row.cost_after_cents]]) {
+        if (value !== undefined) values.push([label, format_money(value, currency)]);
+      }
+      for (const [label, value] of values) { if (value) { %><dt class="col-sm-4"><%= label %></dt><dd class="col-sm-8"><%= value %></dd><% } } %>
+  </dl>
+  <% if (operation && can(inventory_actions[operation.operation_type].details)) { %>
+    <form method="post" action="<%= inventory_actions[operation.operation_type].details %>" class="mt-2">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= operation._id %>">
+      <button class="btn btn-sm btn-outline-secondary" type="submit">View Operation</button>
+    </form>
+  <% } %>
+</section>
+<%- include('../partials/layout_end') %>

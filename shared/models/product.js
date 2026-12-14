@@ -18,6 +18,7 @@ const product_schema = new mongoose.Schema(
     allow_one_time_order: { type: Boolean, default: true },
     allow_recurring_order: { type: Boolean, default: true },
     allow_business_order: { type: Boolean, default: true },
+    allow_no_expiry: { type: Boolean, default: false },
     is_active: { type: Boolean, default: true },
     // Bumped inside every price-change transaction so two concurrent price changes for one product conflict and retry in order.
     price_revision: { type: Number, default: 0 },

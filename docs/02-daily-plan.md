@@ -56,6 +56,7 @@ Days 03–04 slipped (founder availability). From **Dec 08** the calendar is acc
 | Dec 10 | 07 Cities and procurement | City management and dynamic procurement charges, warehouse city IDs, city pricing, suppliers, purchase drafts, confirmation, cancellation, and purchase history. |
 | After Day 07 | 08 Receiving and inventory | Scope and schedule pending founder review. |
 | Dec 13, 2026 | 08.1 Country, region and regional administration | Establish geography, isolate regional data, and approve the existing administrator bootstrap and city mappings before activating the upgraded deployment. Day 09 Inventory Operations follows review. |
+| Dec 14, 2026 | 09 Regional inventory operations | Add city inventory settings, adjustments, wastage, quality inspections, same-warehouse transfers, expiry monitoring, FEFO selection and movement history. |
 
 ## Milestones
 

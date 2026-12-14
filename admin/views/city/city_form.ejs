@@ -67,6 +67,43 @@
     </div>
     <% if (!details) { %><button type="button" class="btn btn-outline-success btn-sm mt-2 js_add_storage_type">+ Add Storage Type</button><% } %>
   </section>
+  <% if (city) { %>
+    <fieldset class="origin-panel mt-3" <% if (details) { %>disabled<% } %>>
+      <h2 class="h5">Inventory Settings</h2>
+      <div class="row g-3 align-items-center mb-3">
+        <div class="col-md-4"><label class="form-label" for="expiry_warning_days">Expiry warning days</label>
+          <input class="form-control" id="expiry_warning_days" name="expiry_warning_days" type="number" min="0" step="1" data-number="true" value="<%= city.expiry_warning_days ?? 0 %>" required>
+          <div class="form-text">Use 0 to turn off advance warnings.</div><div class="invalid-feedback"></div>
+        </div>
+        <% for (const [field, label] of [['require_adjustment_notes', 'Require adjustment notes'], ['require_wastage_notes', 'Require wastage notes']]) { %>
+          <div class="col-md-4"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="<%= field %>" name="<%= field %>" <% if (city[field]) { %>checked<% } %>>
+            <label class="form-check-label" for="<%= field %>"><%= label %></label></div></div>
+        <% } %>
+      </div>
+      <% for (const [field, heading] of [['adjustment_reasons', 'Stock Adjustment Reasons'], ['wastage_reasons', 'Wastage Reasons']]) { %>
+        <div class="mb-3 js_inventory_reasons" data-reasons="<%= field %>">
+          <h3 class="h6"><%= heading %></h3>
+          <div class="row g-2 fw-semibold small mb-1"><div class="col-7 col-sm-8">Reason Name</div><div class="col-2">Active</div></div>
+          <div class="js_inventory_reason_rows">
+          <% for (const reason of [...(city[field] ?? []), null]) { %>
+            <% if (!reason && details) continue; %>
+            <% if (!reason) { %><template><% } %>
+            <div class="row g-2 align-items-center mb-2 js_inventory_reason">
+              <div class="col-7 col-sm-8">
+                <% if (reason) { %><input type="hidden" data-reason-field="_id" value="<%= reason._id %>"><% } %>
+                <input class="form-control" aria-label="Reason name" data-reason-field="name" maxlength="100" value="<%= reason?.name %>" required>
+              </div>
+              <div class="col-2"><div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" role="switch" aria-label="Enable reason" data-reason-field="is_active" <% if (reason?.is_active !== false) { %>checked<% } %>></div></div>
+              <% if (!details) { %><div class="col-3 col-sm-2"><button type="button" class="btn btn-sm btn-outline-danger js_remove_inventory_reason">Remove</button></div><% } %>
+            </div>
+            <% if (!reason) { %></template><% } %>
+          <% } %>
+          </div>
+          <% if (!details) { %><button type="button" class="btn btn-sm btn-outline-success js_add_inventory_reason">+ Add Reason</button><% } %>
+        </div>
+      <% } %>
+    </fieldset>
+  <% } %>
   <% if (!details) { %><div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/city_list">Cancel</a><button type="submit" class="btn btn-origin">Save City</button></div><% } %>
 </form>
 <%- include('../partials/layout_end') %>

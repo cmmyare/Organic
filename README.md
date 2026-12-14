@@ -128,7 +128,7 @@ Use a MongoDB replica set or Atlas cluster. Run `npm run seed:master_data` to cr
 
 1. Configure active storage types in the purchase city and add eligible zones in the destination warehouse. Add BOX from Products → Units if needed. Confirm a test purchase for 5 boxes of Mango, expected 10 PCS per box, totaling $30 after charges.
 2. Select **Receive Stock** from the purchase. Receive 3 boxes with 30 actual PCS, 28 accepted, 1 on hold and 1 rejected. Assign zones for the accepted and held stock, add quality notes and confirm. Check that the purchase has 2 boxes outstanding, 28 PCS available and 1 PCS held.
-3. Receive the remaining 2 boxes with all 20 PCS accepted. Verify that the purchase is Received, that 49 PCS are on hand and 48 PCS are available, and that the rejected piece appears only on the receipt. Verify that the two receipts allocate a combined $30 and the receipt details show the batch IDs.
+3. Receive the remaining 2 boxes with all 20 PCS accepted. Use future expiry dates for both receipts to verify that the purchase is Received, 49 PCS are on hand, and 48 PCS are available. The rejected piece appears on the receipt. Verify that the two receipts allocate a combined $30 and the receipt details show the batch IDs.
 4. Confirm and receive a separate test purchase for 25.235 KG of Potato. Verify that Inventory Batches displays 25.235 KG and stores 25,235 base grams. Leave expiry blank on one batch to check the no-expiry warning, and use a past receipt with an elapsed expiry to verify that expired stock is excluded from availability.
 
 ## Day 08.1 regional administration
@@ -161,6 +161,36 @@ A Global General Admin is type 0 with `can_view_all_regions: true` and no countr
 ### Manual verification
 
 Create one country with two operational regions and a second country with another region in a test database. Assign cities and warehouses in each. Sign in as a Regional Admin and verify the city, purchase, receipt, and inventory views and totals cover only that region. Create a Sub Admin there and verify that the same records also require the relevant menu grant. Use a known foreign purchase ID on a protected POST and verify access is denied. Confirm a purchase and receipt in the assigned region, then check that another region sees neither record.
+
+## Day 09 regional inventory operations
+
+Run the following from the repository root with the intended MongoDB replica set configured in `MONGO_URI`. For an existing database, pause inventory writes during the index rollout. The first command builds and verifies the segment-aware receipt item uniqueness index before dropping the old index. It preserves the original receipt items and batch references.
+
+```powershell
+npm run seed:master_data -- --indexes-only
+npm run seed:menus
+```
+
+Grant each Sub Admin the needed list, form and detail menus. The form grant covers the corresponding confirmation action. Existing authentication, CSRF and region checks apply to all requests. Lists support GET and POST filters. Record forms and details use hidden-ID POST navigation.
+
+| Inventory menu | List | Form and confirmation | Details |
+|---|---|---|---|
+| Stock Adjustments | `/stock_adjustment_list` | `/adjust_stock`, `/confirm_stock_adjustment` | `/stock_adjustment_details` |
+| Wastage | `/wastage_list` | `/register_wastage`, `/confirm_wastage` | `/wastage_details` |
+| Quality Hold | `/quality_hold_list`, `/quality_inspection_list` | `/inspect_quality_hold`, `/confirm_quality_inspection` | `/quality_inspection_details` |
+| Storage Transfers | `/storage_transfer_list` | `/transfer_stock`, `/confirm_storage_transfer` | `/storage_transfer_details` |
+| Expiry Monitoring | `/expiry_monitoring` | Actions are available from the batch rows | `/inventory_batch_details` |
+| Stock Movements | `/stock_movement_list` | | `/stock_movement_details` |
+
+### Manual verification in a test database
+
+1. Open **Settings → Cities → Edit City → Inventory Settings**. Add adjustment and wastage reasons, configure the notes and expiry settings, and save once. Reopen the form, then disable a reason after using it and verify the saved operation still shows its original name. Adjustments and wastage require an active reason for that city.
+2. Receive 50 PCS of Mango for $30. Register wastage of 5 PCS from **Inventory Batches → Action**. Confirm 45 PCS remain with a value of $27 and the wastage cost is $3.
+3. Adjust the recorded quantity to a physical count of 43 PCS. Confirm a 2 PCS deduction and $25.80 remaining. Try a second adjustment from the old form and verify it is rejected. For an increase, enter the total acquisition value added and its basis. Enter weight quantities in whole grams.
+4. Transfer 20 PCS to another active zone with an enabled storage type in the same warehouse. Confirm the linked batches contain 23 PCS and 20 PCS, with a combined value of $25.80. Review both movement entries. A full transfer keeps the existing batch ID.
+5. Receive 10 PCS on quality hold. Inspect and approve 8 PCS, reject 2 PCS, and choose a destination for the approved stock. Confirm 8 PCS move to accepted stock and 2 PCS remain held. Register wastage to remove the rejected units. Confirm the inspection and disposal are separate records.
+6. Use a batch with a past expiry and another within the city's warning period. Check **Expiry Monitoring** and **Stock Overview**. A batch expires at the start of the day after its expiry date in the city's time zone. A warning of zero disables advance notices. Undated stock is available only when the product explicitly allows it. FEFO orders eligible dated stock by expiry, then receipt date, then batch ID, with eligible undated stock last.
+7. As a Central Regional Admin and a Central Sub Admin, verify Southern records and totals stay out of view. Submit a known Southern batch ID through a protected form and verify access is denied. Give the Sub Admin the Wastage list grant alone and verify it cannot register wastage.
 
 ## Run
 

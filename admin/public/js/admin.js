@@ -91,6 +91,18 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
       }
       data.storage_types.push(type);
     }
+    for (const group of $form.find('.js_inventory_reasons')) {
+      const reasons = [];
+      for (const row of group.querySelectorAll('.js_inventory_reason')) {
+        const reason = {};
+        for (const input of row.querySelectorAll('[data-reason-field]')) {
+          reason[input.dataset.reasonField] = input.value;
+          if (input.type === 'checkbox') reason[input.dataset.reasonField] = input.checked;
+        }
+        reasons.push(reason);
+      }
+      data[group.dataset.reasons] = reasons;
+    }
   }
 
   var $alert = $form.find('.form_alert').addClass('d-none').text('');
@@ -99,9 +111,12 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
   var $submit = $form.find('[type="submit"]').prop('disabled', true);
 
   $.ajax({ url: $form.data('url'), method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' })
-    .done(function () {
+    .done(function (response) {
       const post_form = document.getElementById($form.data('post-redirect'));
-      if (post_form) post_form.requestSubmit(post_form.querySelector('[name="page"][aria-current="page"]') ?? undefined);
+      if (post_form) {
+        if (post_form.dataset.useSavedId) post_form.elements.id.value = response.data.id;
+        post_form.requestSubmit(post_form.querySelector('[name="page"][aria-current="page"]') ?? undefined);
+      }
       else if ($form.data('redirect')) window.location.href = $form.data('redirect');
       else window.location.reload();
     })
@@ -345,6 +360,48 @@ $(document).on('click', '.js_remove_charge, .js_remove_storage_type', function (
   $(this).closest('tr').remove();
   if ($(this).hasClass('js_remove_storage_type')) return;
   $('#city_charges .js_empty_charges').toggleClass('d-none', $('#city_charges .js_city_charge').length > 0);
+});
+
+$(document).on('click', '.js_add_inventory_reason, .js_remove_inventory_reason', function () {
+  if ($(this).hasClass('js_remove_inventory_reason')) {
+    $(this).closest('.js_inventory_reason').remove();
+    return;
+  }
+  const rows = this.closest('.js_inventory_reasons').querySelector('.js_inventory_reason_rows');
+  rows.append(rows.querySelector('template').content.cloneNode(true));
+  $(rows).find('[data-reason-field="name"]').last().trigger('focus');
+});
+
+$(document).on('input', '.js_inventory_operation [name="quantity"], .js_inventory_operation [name="approved_quantity"], .js_inventory_operation [name="rejected_quantity"]', function () {
+  const form = this.form;
+  const preview = form.querySelector('#inventory_preview');
+  if (!preview) return;
+  const operation = Number(form.dataset.operation);
+  const factor = BigInt(form.dataset.factor);
+  const on_hand = BigInt(form.dataset.onHand);
+  if (operation === 2) {
+    const approved = form.elements.approved_quantity.value;
+    const rejected = form.elements.rejected_quantity.value;
+    if (form.elements.destination_zone_id) form.elements.destination_zone_id.required = Number(approved) > 0;
+    preview.value = '—';
+    if (!/^\d{1,16}$/.test(approved) || !/^\d{1,16}$/.test(rejected)) return;
+    const remaining = BigInt(form.dataset.uninspected) - (BigInt(approved) + BigInt(rejected)) * factor;
+    if (remaining >= 0n) preview.value = (Number(remaining) / Number(factor)).toLocaleString('en-US') + ' ' + form.dataset.inputUnit;
+    return;
+  }
+  const quantity = form.elements.quantity.value;
+  let base;
+  if (/^\d{1,16}$/.test(quantity)) base = BigInt(quantity) * factor;
+  preview.value = '—';
+  if (operation === 0) {
+    const positive = base !== undefined && base > on_hand;
+    $(form).find('.js_added_stock_valuation').toggleClass('d-none', !positive).find('input').prop('required', positive);
+    if (base !== undefined) preview.value = (Number(base - on_hand) / Number(factor)).toLocaleString('en-US') + ' ' + form.dataset.inputUnit;
+  }
+  if (operation === 1 && base && base <= on_hand) {
+    const cents = (base * BigInt(form.dataset.cost) + on_hand / 2n) / on_hand;
+    preview.value = Intl.NumberFormat('en-US', { style: 'currency', currency: form.dataset.currency }).format(Number(cents) / 100);
+  }
 });
 
 $(document).on('click', '.js_cancel_purchase', function () {

@@ -60,9 +60,13 @@ export function create_admin_app({
     if (!Number.isFinite(quantity) || !factor || !code) return '—';
     return (quantity / factor).toLocaleString('en-US', { maximumFractionDigits: 9 }) + ' ' + code;
   };
-  app.locals.format_money = (cents) => {
+  app.locals.format_money = (cents, currency = 'USD') => {
     if (!Number.isSafeInteger(cents)) return 'Not Set';
-    return `$${Math.floor(cents / 100).toLocaleString('en-US')}.${String(cents % 100).padStart(2, '0')}`;
+    const amount = Math.abs(cents);
+    let prefix = `${currency} `;
+    if (currency === 'USD') prefix = '$';
+    if (cents < 0) prefix = '-' + prefix;
+    return `${prefix}${Math.floor(amount / 100).toLocaleString('en-US')}.${String(amount % 100).padStart(2, '0')}`;
   };
 
   app.use(request_id_middleware);

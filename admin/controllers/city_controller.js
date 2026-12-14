@@ -6,11 +6,12 @@ import { parse_scaled_decimal } from '../../shared/services/procurement.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Country } from '../../shared/models/country.js';
 import { Region } from '../../shared/models/region.js';
+import { InventoryOperation } from '../../shared/models/inventory_operation.js';
 import { regional_fields } from '../../shared/utils/regional_scope.js';
 import { geography_filter, geography_options } from '../middleware/geography.js';
 
 const search_fields = { name_en: 'English name', name_so: 'Somali name', code: 'Code', unique_id: 'ID' };
-const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types created_by updated_by created_at updated_at __v country_id region_id';
+const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types adjustment_reasons wastage_reasons expiry_warning_days require_adjustment_notes require_wastage_notes created_by updated_by created_at updated_at __v country_id region_id';
 
 export async function list_city(req, res) {
   const q = String(req.query.q || '').trim().slice(0, 100);
@@ -152,16 +153,60 @@ export async function save_city(req, res) {
       }
     }
   }
+  const inventory_settings = {};
+  const removed_reasons = [];
+  for (const field of ['adjustment_reasons', 'wastage_reasons']) {
+    if (body[field] === undefined) continue;
+    if (!Array.isArray(body[field])) {
+      fields[field] = 'Enter valid inventory reasons.';
+      continue;
+    }
+    const remaining = new Map();
+    for (const reason of before?.[field] ?? []) remaining.set(String(reason._id), reason._id);
+    const names = new Set();
+    inventory_settings[field] = [];
+    for (const row of body[field]) {
+      const name = typeof row?.name === 'string' && row.name.normalize('NFKC').trim();
+      if (!name || name.length > 100 || typeof row.is_active !== 'boolean' || names.has(name.toLowerCase())) {
+        fields[field] = 'Use unique reason names of 1–100 characters and choose an active status.';
+        break;
+      }
+      let _id = new mongoose.Types.ObjectId();
+      if (row._id !== undefined) {
+        _id = remaining.get(row._id);
+        if (!_id) {
+          fields[field] = 'A reason is invalid or was included more than once.';
+          break;
+        }
+        remaining.delete(row._id);
+      }
+      names.add(name.toLowerCase());
+      inventory_settings[field].push({ _id, name, is_active: row.is_active });
+    }
+    removed_reasons.push(...remaining.values());
+  }
+  for (const field of ['require_adjustment_notes', 'require_wastage_notes']) {
+    if (body[field] === undefined) continue;
+    if (typeof body[field] !== 'boolean') fields[field] = 'Choose whether notes are required.';
+    else inventory_settings[field] = body[field];
+  }
+  if (body.expiry_warning_days !== undefined) {
+    if (!(Number.isSafeInteger(body.expiry_warning_days) && body.expiry_warning_days >= 0)) {
+      fields.expiry_warning_days = 'Enter a whole number of days, using 0 to turn off advance warnings.';
+    } else inventory_settings.expiry_warning_days = body.expiry_warning_days;
+  }
   if (Object.keys(fields).length) {
     let message = 'Check the highlighted fields.';
     if (fields.charges) message = fields.charges;
     if (fields.storage_types) message = fields.storage_types;
+    if (fields.adjustment_reasons) message = fields.adjustment_reasons;
+    if (fields.wastage_reasons) message = fields.wastage_reasons;
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message, fields } });
   }
 
   const values = {
     name_en, name_so, code,
-    currency: before?.currency ?? 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id,
+    currency: before?.currency ?? 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id, ...inventory_settings,
   };
   if (body.storage_types !== undefined) values.storage_types = storage_types;
   let city;
@@ -169,6 +214,7 @@ export async function save_city(req, res) {
   try {
     city = await session.withTransaction(async () => {
       if (existing.size && await StorageZone.exists({ storage_type_id: { $in: [...existing.values()] } }).session(session)) return 'storage';
+      if (removed_reasons.length && await InventoryOperation.exists({ city_id: before._id, reason_id: { $in: removed_reasons } }).session(session)) return 'reason';
       if (location.region_id && (values.is_active || !before)) {
         if (!await Country.exists({ _id: location.country_id, is_active: true }).session(session)) return 'geography';
         const region = await Region.updateOne({ _id: location.region_id, country_id: location.country_id, is_active: true },
@@ -183,6 +229,7 @@ export async function save_city(req, res) {
     });
     if (city === 'geography') return res.status(400).json({ success: false, error: { code: 'INVALID_REGION', message: 'Choose an active region in the selected country.' } });
     if (city === 'storage') return res.status(409).json({ success: false, error: { code: 'STORAGE_TYPE_IN_USE', message: 'A storage zone uses this type. Disable the type instead.', fields: { storage_types: 'Disable types used by existing zones.' } } });
+    if (city === 'reason') return res.status(409).json({ success: false, error: { code: 'INVENTORY_REASON_IN_USE', message: 'A confirmed inventory operation uses this reason. Disable the reason instead.' } });
     if (!city) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
   } catch (error) {
     if (error.code !== 11000) throw error;

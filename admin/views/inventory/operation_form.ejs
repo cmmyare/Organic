@@ -1,0 +1,73 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<% const back_url = can(action.list) ? action.list : can('/inventory_batch_list') ? '/inventory_batch_list' : '/dashboard'; %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="<%= back_url %>">Back to list</a></div>
+<section class="origin-panel mb-3">
+  <dl class="row mb-0 g-2">
+  <% for (const [label, value] of [['Batch ID', batch.unique_id], ['Product', batch.product_name + ' · ' + batch.sku], ['Warehouse', batch.warehouse.name], ['Storage Zone', batch.zone.name],
+    ['On Hand', format_inventory_qty(batch.quantity_on_hand_base, batch.selling_conversion_factor, batch.selling_unit_code)],
+    ['Reserved', format_inventory_qty(batch.reserved_quantity_base, batch.selling_conversion_factor, batch.selling_unit_code)],
+    ['Unreserved', format_inventory_qty(unreserved, batch.selling_conversion_factor, batch.selling_unit_code)],
+    ['Remaining Value', format_money(batch.remaining_cost_cents, batch.currency)],
+  ]) { %><div class="col-6 col-md-3"><dt><%= label %></dt><dd class="mb-0"><%= value %></dd></div><% } %>
+  </dl>
+</section>
+<% if (operation_type <= 1 && !reasons.length) { %>
+  <div class="alert alert-warning">Configure an active reason in City Settings before continuing.</div>
+<% } else if (operation_type === 3 && !zones.length) { %>
+  <div class="alert alert-warning">This warehouse has no other active zone with an enabled storage type.</div>
+<% } else { %>
+  <form class="origin-panel js_ajax_form js_inventory_operation" data-url="<%= action.save %>" data-redirect="<%= back_url %>"
+    <% if (can(action.details)) { %>data-post-redirect="inventory_operation_details"<% } %>
+    data-operation="<%= operation_type %>" data-on-hand="<%= batch.quantity_on_hand_base %>" data-uninspected="<%= uninspected %>"
+    data-cost="<%= batch.remaining_cost_cents %>" data-factor="<%= input_factor %>" data-input-unit="<%= input_unit %>" data-currency="<%= batch.currency %>">
+    <div class="form_alert alert alert-danger d-none" role="alert"></div>
+    <input type="hidden" name="id" value="<%= batch._id %>">
+    <input type="hidden" name="revision" data-number="true" value="<%= batch.revision ?? 0 %>">
+    <input type="hidden" name="idempotency_key" value="<%= idempotency_key %>">
+    <div class="row g-3">
+      <% if (operation_type === 2) { %>
+        <% if (batch.expiry_state === 2) { %><div class="col-12 text-danger">Expired stock can be rejected during inspection.</div><% } %>
+        <% for (const [field, label] of [['approved_quantity', 'Approved Quantity'], ['rejected_quantity', 'Rejected Quantity']]) { %>
+          <div class="col-sm-4"><label class="form-label" for="<%= field %>"><%= label %> (<%= input_unit %>)</label>
+            <input class="form-control" type="number" name="<%= field %>" id="<%= field %>" min="0" step="1" value="0" required <% if (field === 'approved_quantity' && (batch.expiry_state === 2 || !zones.length)) { %>readonly<% } %>></div>
+        <% } %>
+        <div class="col-sm-4"><label class="form-label" for="inventory_preview">Remaining Uninspected</label>
+          <output class="form-control bg-body-tertiary" id="inventory_preview"><%= format_inventory_qty(uninspected, input_factor, input_unit) %></output></div>
+      <% } else { %>
+        <div class="col-sm-4"><label class="form-label" for="inventory_quantity"><%= ['Physical Quantity', 'Wastage Quantity', '', 'Transfer Quantity'][operation_type] %> (<%= input_unit %>)</label>
+          <input class="form-control" name="quantity" id="inventory_quantity" type="number" min="<%= operation_type === 0 ? 0 : 1 %>" step="1" required></div>
+        <% if (operation_type <= 1) { %>
+          <div class="col-sm-4"><label class="form-label" for="inventory_preview"><%= operation_type === 0 ? 'Calculated Adjustment' : 'Calculated Wastage Value' %></label>
+            <output class="form-control bg-body-tertiary" id="inventory_preview">—</output></div>
+          <div class="col-sm-4"><label class="form-label" for="reason_id">Reason</label><select class="form-select" name="reason_id" id="reason_id" required>
+            <option value="">Choose a reason</option><% for (const reason of reasons) { %><option value="<%= reason._id %>"><%= reason.name %></option><% } %>
+          </select></div>
+        <% } %>
+      <% } %>
+      <% if (operation_type === 0) { %>
+        <div class="col-sm-4 js_added_stock_valuation d-none"><label class="form-label" for="added_value">Added Acquisition Value (<%= batch.currency %>)</label>
+          <input type="number" min="0" step="0.01" class="form-control" name="added_value" id="added_value"></div>
+        <div class="col-sm-8 js_added_stock_valuation d-none"><label class="form-label" for="valuation_basis">Valuation Basis</label>
+          <input class="form-control" name="valuation_basis" id="valuation_basis" maxlength="500" placeholder="Document the basis for the added value"></div>
+      <% } %>
+      <% if (operation_type === 1) { %>
+        <div class="col-sm-4"><label class="form-label" for="disposal_date">Disposal Date</label>
+          <input class="form-control" name="disposal_date" id="disposal_date" type="date" max="<%= today %>" value="<%= today %>" required></div>
+      <% } %>
+      <% if (operation_type >= 2 && zones.length) { %>
+        <div class="col-sm-6"><label class="form-label" for="destination_zone_id">Destination Storage Zone</label>
+          <select class="form-select" name="destination_zone_id" id="destination_zone_id" <% if (operation_type === 3) { %>required<% } %>>
+            <option value="">Choose a storage zone</option><% for (const zone of zones) { %><option value="<%= zone._id %>"><%= zone.name %> · <%= zone.code %></option><% } %>
+          </select></div>
+      <% } %>
+      <div class="col-12"><label class="form-label" for="inventory_notes">Notes</label>
+        <textarea class="form-control" id="inventory_notes" name="notes" rows="2" maxlength="1000" <% if (require_notes) { %>required<% } %>></textarea></div>
+    </div>
+    <div class="origin-form-footer"><a class="btn btn-outline-secondary" href="<%= back_url %>">Cancel</a><button type="submit" class="btn btn-origin">Confirm</button></div>
+  </form>
+  <% if (can(action.details)) { %><form method="post" action="<%= action.details %>" id="inventory_operation_details" data-use-saved-id="true">
+    <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id">
+  </form><% } %>
+<% } %>
+<%- include('../partials/layout_end') %>

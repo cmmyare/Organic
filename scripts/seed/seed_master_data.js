@@ -13,6 +13,7 @@ import { PurchaseOrder } from '../../shared/models/purchase_order.js';
 import { StockReceipt } from '../../shared/models/stock_receipt.js';
 import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { StockMovement } from '../../shared/models/stock_movement.js';
+import { InventoryOperation } from '../../shared/models/inventory_operation.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
 import { name_collation } from '../../shared/constants/name_collation.js';
 
@@ -28,7 +29,11 @@ const units = [
 
 async function create_master_indexes() {
   await Promise.all([Category.createIndexes(), Unit.createIndexes(), Warehouse.createIndexes(), StorageZone.createIndexes(), Product.createIndexes(), ProductPrice.createIndexes(), City.createIndexes(), Supplier.createIndexes(), PurchaseOrder.createIndexes()]);
-  await Promise.all([StockReceipt.createIndexes(), InventoryBatch.createIndexes(), StockMovement.createIndexes()]);
+  await Promise.all([StockReceipt.createIndexes(), InventoryBatch.createIndexes(), StockMovement.createIndexes(), InventoryOperation.createIndexes()]);
+  const old_batch_index = 'stock_receipt_id_1_stock_receipt_item_id_1_quality_status_1';
+  if (await InventoryBatch.collection.indexExists(old_batch_index)) {
+    await InventoryBatch.collection.dropIndex(old_batch_index);
+  }
   await Promise.all([Country.createIndexes(), Region.createIndexes()]);
 }
 

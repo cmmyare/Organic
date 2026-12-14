@@ -1,11 +1,15 @@
 <div class="dropdown">
   <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
-  <ul class="dropdown-menu dropdown-menu-end"><li><form method="post" action="<%= path %>">
+  <ul class="dropdown-menu dropdown-menu-end">
+  <% for (const action of typeof actions === 'undefined' ? [{ path, label }] : actions) { %>
+  <li><form method="post" action="<%= action.path %>">
     <input type="hidden" name="_csrf" value="<%= csrf_token %>">
     <% if (typeof record_id !== 'undefined') { %><input type="hidden" name="id" value="<%= record_id %>"><% } %>
     <% if (typeof record_filters !== 'undefined') { for (const [field, value] of Object.entries(record_filters)) { %>
       <input type="hidden" name="<%= field %>" value="<%= value %>">
     <% } } %>
-    <button type="submit" class="dropdown-item"><%= label %></button>
-  </form></li></ul>
+    <button type="submit" class="dropdown-item"><%= action.label %></button>
+  </form></li>
+  <% } %>
+  </ul>
 </div>

@@ -117,7 +117,7 @@ try {
         }
         if (name === 'stock_movements') {
           const batch = get('inventory_batches', row.batch_id);
-          if (!batch || String(batch.warehouse_id) !== String(row.warehouse_id) || String(batch.storage_zone_id) !== String(row.storage_zone_id) ||
+          if (!batch || String(batch.warehouse_id) !== String(row.warehouse_id) || String(batch.product_id) !== String(row.product_id) ||
               (row.reference_type === 'stock_receipt' && String(batch.stock_receipt_id) !== String(row.reference_id))) location = null;
           else location = same_scope(location, at('inventory_batches', row.batch_id));
         }

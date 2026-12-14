@@ -313,7 +313,7 @@ export async function confirm_stock_receiving(req, res) {
             stock_receipt_item_id: item._id, supplier_id: order.supplier_id, city_id: order.city_id, warehouse_id: order.warehouse_id,
             storage_zone_id, selling_unit_id: item.selling_unit_id, selling_unit_code: item.selling_unit_code,
             selling_conversion_factor: item.selling_conversion_factor, initial_quantity_base: quantity,
-            quantity_on_hand_base: quantity, total_cost_cents, remaining_cost_cents: total_cost_cents, received_at,
+            quantity_on_hand_base: quantity, total_cost_cents, remaining_cost_cents: total_cost_cents, currency: order.currency, received_at,
             harvest_date: item.harvest_date, expiry_date: item.expiry_date, expires_at: item.expires_at, quality_status, created_by: req.admin._id,
           });
         }
@@ -341,6 +341,7 @@ export async function confirm_stock_receiving(req, res) {
             unique_id: 'MV-' + sequence, city_id: batch.city_id, warehouse_id: batch.warehouse_id, storage_zone_id: batch.storage_zone_id,
             product_id: batch.product_id, batch_id: batch._id, reference_id: receipt._id, quantity_base: batch.initial_quantity_base,
             quantity_before_base: 0, quantity_after_base: batch.initial_quantity_base, performed_by: req.admin._id,
+            cost_change_cents: batch.total_cost_cents, currency: order.currency,
           });
           logs.push({ ...audit, action: 'inventory_batch_created', target_type: 'inventory_batch', target_id: batch._id,
             after: { unique_id: batch.unique_id, stock_receipt_id: receipt._id, quantity_on_hand_base: batch.initial_quantity_base, quality_status: batch.quality_status } });

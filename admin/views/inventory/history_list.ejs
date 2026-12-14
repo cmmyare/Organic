@@ -1,0 +1,48 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<% const city_names = new Map(cities.map((row) => [String(row._id), row.name_en])); %>
+<% const warehouse_names = new Map(warehouses.map((row) => [String(row._id), row.name])); %>
+<% const warehouse_cities = new Map(warehouses.map((row) => [String(row._id), row.city_id])); %>
+<% const zone_names = new Map(zones.map((row) => [String(row._id), row.name])); %>
+<div class="d-flex justify-content-between align-items-center gap-2 mb-3"><h1 class="h4 mb-0"><%= title %></h1>
+  <% if (base_url === '/quality_inspection_list' && can('/quality_hold_list')) { %><a class="btn btn-sm btn-outline-secondary" href="/quality_hold_list">Quality Hold</a><% } %></div>
+<form method="post" action="<%= base_url %>" class="origin-panel origin-filters js_inventory_filters">
+  <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+  <div class="row g-2">
+    <%- include('../partials/list_search') %>
+    <%- include('../partials/receiving_dates', { date_label: 'Recorded' }) %>
+    <%- include('../partials/geography_filters') %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All', options: cities.map((row) => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
+    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All', options: warehouses.map((row) => [row._id, row.name, row.city_id, row.country_id, row.region_id]), selected: filters.warehouse_id }) %>
+    <%- include('../partials/list_select', { name: 'storage_zone_id', label: 'Storage Zone', empty: 'All', options: zones.map((row) => [row._id, row.name, row.warehouse_id, warehouse_cities.get(String(row.warehouse_id))]), selected: filters.storage_zone_id }) %>
+    <% if (movement_history) { %><%- include('../partials/list_select', { name: 'movement_type', label: 'Movement Type', empty: 'All', options: movement_types.entries(), selected: filters.movement_type }) %><% } %>
+  </div>
+  <%- include('../partials/pagination', { post_pagination: true }) %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm origin-table table-hover align-middle">
+  <thead><tr><th>ID</th><th>Batch</th><th>Product</th><th>City</th><th>Warehouse</th><th>Storage Zone</th>
+    <% if (movement_history) { %><th>Type</th><% } else { %><th>Reason / Destination</th><% } %>
+    <th>Quantity</th><th>Cost Change</th><th>Recorded</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!rows.length) { %><tr><td colspan="11" class="text-center text-secondary py-4">No records found.</td></tr><% } %>
+    <% for (const row of rows) {
+      const qty = movement_history ? row.quantity_after_base - row.quantity_before_base : row.quantity_change_base;
+      const cost = row.cost_change_cents ?? (row.movement_type === 0 ? row.batch?.total_cost_cents : undefined);
+    %>
+      <tr><td class="text-nowrap"><%= row.unique_id %></td><td><%= row.batch_code ?? '—' %></td><td><%= row.product_name ?? '—' %></td>
+        <td><%= city_names.get(String(row.city_id)) ?? '—' %></td><td><%= warehouse_names.get(String(row.warehouse_id)) ?? '—' %></td>
+        <td><%= zone_names.get(String(row.storage_zone_id)) ?? '—' %></td>
+        <td><%= movement_history ? movement_types[row.movement_type] : row.reason_name ?? zone_names.get(String(row.destination_zone_id)) ?? '—' %></td>
+        <td class="text-nowrap"><% if (row.operation_type === 2) { %>
+          <%= format_inventory_qty(row.approved_quantity_base, row.selling_conversion_factor, row.selling_unit_code) %> approved<br>
+          <%= format_inventory_qty(row.rejected_quantity_base, row.selling_conversion_factor, row.selling_unit_code) %> rejected
+        <% } else { %><%= format_inventory_qty(qty, row.selling_conversion_factor, row.selling_unit_code) %><% } %></td>
+        <td class="text-nowrap"><%= format_money(cost, row.currency ?? row.batch?.currency) %></td><td class="text-nowrap"><%= format_date(row.created_at) %></td>
+        <td><% if (can(details_url)) { %>
+          <%- include('../partials/stock_record_action', { path: details_url, record_id: row._id, label: 'View Details' }) %>
+        <% } else { %>—<% } %></td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<%- include('../partials/layout_end') %>

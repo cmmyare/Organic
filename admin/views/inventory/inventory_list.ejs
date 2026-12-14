@@ -1,8 +1,11 @@
 <%- include('../partials/layout_start') %>
 <% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
 <% const warehouse_cities = new Map(warehouses.map((row) => [String(row._id), row.city_id])); %>
-<h1 class="h4 mb-3"><%= title %></h1>
-<form method="get" action="<%= base_url %>" class="origin-panel origin-filters js_inventory_filters">
+<div class="d-flex justify-content-between align-items-center gap-2 mb-3"><h1 class="h4 mb-0"><%= title %></h1>
+  <% if (quality_hold && can('/quality_hold_list')) { %><a class="btn btn-sm btn-outline-secondary" href="/quality_inspection_list">Inspection History</a><% } %></div>
+<form method="post" action="<%= base_url %>" class="origin-panel origin-filters js_inventory_filters">
+  <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+  <% if (filters.currency) { %><input type="hidden" name="currency" value="<%= filters.currency %>"><% } %>
   <div class="row g-2">
     <%- include('../partials/list_search') %>
     <% if (!overview) { %><%- include('../partials/receiving_dates') %><% } %>
@@ -15,23 +18,27 @@
     <%- include('../partials/list_select', { name: 'category_id', label: 'Category', empty: 'All', options: categories.map((row) => [row._id, row.name_en]), selected: filters.category_id }) %>
     <%- include('../partials/list_select', { name: 'product_id', label: 'Product', empty: 'All', options: products.map((row) => [row._id, row.name_en + ' · ' + row.sku, row.category_id]), selected: filters.product_id }) %>
     <% if (!overview) { %>
-      <%- include('../partials/list_select', { name: 'quality_status', label: 'Quality Status', empty: 'All', options: batch_quality_statuses.entries(), selected: filters.quality_status }) %>
-      <%- include('../partials/list_select', { name: 'status', label: 'Batch Status', empty: 'All', options: batch_statuses.entries(), selected: filters.status }) %>
+      <% if (!quality_hold) { %>
+        <%- include('../partials/list_select', { name: 'quality_status', label: 'Quality Status', empty: 'All', options: batch_quality_statuses.entries(), selected: filters.quality_status }) %>
+        <%- include('../partials/list_select', { name: 'status', label: 'Batch Status', empty: 'All', options: batch_statuses.entries(), selected: filters.status }) %>
+      <% } %>
       <%- include('../partials/list_select', { name: 'expiry', label: 'Expiry', empty: 'All', options: expiry_filters, selected: filters.expiry }) %>
     <% } %>
   </div>
-  <%- include('../partials/pagination') %>
+  <%- include('../partials/pagination', { post_pagination: true }) %>
 </form>
+<% if (overview) { %><p class="small text-secondary mb-2">Expired stock can be part of accepted or held inventory. It remains on hand until removed.</p><% } %>
 <div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm origin-table table-hover align-middle">
   <% if (overview) { %>
-    <thead><tr><th>Product</th><th>Category</th><th>City</th><th>Warehouse</th><th>Selling Unit</th><th>On Hand</th><th>Available</th>
+    <thead><tr><th>Product</th><th>Category</th><th>City</th><th>Warehouse</th><th>Selling Unit</th><th>On Hand</th><th>Accepted</th><th>Available</th>
       <th>Reserved</th><th>Quality Hold</th><th>Expired</th><th>Active Batches</th><th>Next Expiry</th><th>Stock Value</th><th>Action</th></tr></thead>
   <% } else { %>
-    <thead><tr><th>Batch ID</th><th>Product</th><th>City</th><th>Warehouse</th><th>Storage Zone</th><th>Received Qty</th><th>On Hand</th>
-      <th>Reserved</th><th>Available</th><th>Acquisition Cost</th><th>Received Date</th><th>Expiry Date</th><th>Quality Status</th><th>Batch Status</th><th>Action</th></tr></thead>
+    <thead><tr><th>Batch ID</th><th>Product</th><th>City</th><th>Warehouse</th><th>Storage Zone</th>
+      <% if (quality_hold) { %><th>Held</th><th>Uninspected</th><th>Rejected on Hold</th><% } else { %><th>Received Qty</th><th>On Hand</th><th>Reserved</th><th>Available</th><% } %>
+      <th>Remaining Value</th><th>Received Date</th><th>Expiry Date</th><th>Quality Status</th><th>Batch Status</th><th>Action</th></tr></thead>
   <% } %>
   <tbody>
-    <% if (!rows.length) { %><tr><td colspan="<%= overview ? 14 : 15 %>" class="text-center text-secondary py-4">No inventory found.</td></tr><% } %>
+    <% if (!rows.length) { %><tr><td colspan="<%= quality_hold ? 14 : 15 %>" class="text-center text-secondary py-4">No inventory found.</td></tr><% } %>
     <% for (const row of rows) { %>
       <% if (overview) {
         const unit_code = row.unit?.code ?? row.unit_code;
@@ -41,12 +48,14 @@
         <tr><td><%= row.product?.name_en ?? '—' %></td><td><%= category_names.get(String(row.product?.category_id)) ?? '—' %></td>
           <td><%= row.city?.name_en ?? '—' %></td><td><%= row.warehouse?.name ?? '—' %></td><td><%= unit_code %></td>
           <td class="text-nowrap"><%= format_inventory_qty(row.on_hand, factor, unit_code) %></td>
+          <td class="text-nowrap"><%= format_inventory_qty(row.accepted, factor, unit_code) %></td>
           <td class="text-nowrap"><%= format_inventory_qty(row.available, factor, unit_code) %>
             <% if (low_stock) { %><span class="badge text-bg-warning">Low Stock</span><% } %></td>
           <% for (const field of ['reserved', 'hold', 'expired_qty']) { %><td class="text-nowrap"><%= format_inventory_qty(row[field], factor, unit_code) %></td><% } %>
           <td><%= row.active_batches %></td><td class="text-nowrap"><%= row.next_expiry?.toISOString().slice(0, 10) ?? '—' %>
+            <% if (row.expiring_soon) { %><div class="small text-secondary"><%= format_inventory_qty(row.expiring_soon, factor, unit_code) %> expiring soon</div><% } %>
             <% if (row.no_expiry_batches) { %><div class="small text-secondary"><%= row.no_expiry_batches %> without expiry</div><% } %></td>
-          <td class="text-nowrap"><%= format_money(row.stock_value_cents) %></td>
+          <td class="text-nowrap"><%= format_money(row.stock_value_cents, row._id.currency) %></td>
           <td><% if (can('/inventory_batch_list')) { %>
             <%- include('../partials/stock_record_action', { path: '/inventory_batch_list', record_filters: row._id, label: 'View Batches' }) %>
           <% } else { %>—<% } %></td>
@@ -54,14 +63,26 @@
       <% } else { %>
         <tr><td class="text-nowrap"><%= row.unique_id %></td><td><%= row.product_name %></td><td><%= row.city?.name_en ?? '—' %></td>
           <td><%= row.warehouse?.name ?? '—' %></td><td><%= row.zone?.name ?? '—' %></td>
-          <% for (const field of ['initial_quantity_base', 'quantity_on_hand_base', 'reserved_quantity_base', 'available']) { %>
-            <td class="text-nowrap"><%= format_inventory_qty(row[field], row.selling_conversion_factor, row.selling_unit_code) %></td>
+          <% const rejected = row.rejected_quantity_base ?? 0;
+            const quantities = quality_hold ? [row.quantity_on_hand_base, row.quantity_on_hand_base - rejected, rejected] :
+              [row.initial_quantity_base, row.quantity_on_hand_base, row.reserved_quantity_base, row.available]; %>
+          <% for (const quantity of quantities) { %>
+            <td class="text-nowrap"><%= format_inventory_qty(quantity, row.selling_conversion_factor, row.selling_unit_code) %></td>
           <% } %>
-          <td><%= format_money(row.total_cost_cents) %></td><td class="text-nowrap"><%= format_date(row.received_at) %></td>
-          <td class="text-nowrap"><%= row.expiry_date?.toISOString().slice(0, 10) ?? 'No expiry date' %><% if (row.expired) { %><div class="small text-danger">Expired</div><% } %></td>
+          <td><%= format_money(row.remaining_cost_cents, row.currency) %></td><td class="text-nowrap"><%= format_date(row.received_at) %></td>
+          <td class="text-nowrap"><%= row.expiry_date?.toISOString().slice(0, 10) ?? '' %>
+            <div class="small <%= row.expiry_state === 2 ? 'text-danger' : 'text-secondary' %>"><%= expiry_states[row.expiry_state] %></div></td>
           <td><%= batch_quality_statuses[row.quality_status] %></td><td><%= batch_statuses[row.status] %></td>
-          <td><% if (can('/inventory_batch_details')) { %>
-            <%- include('../partials/stock_record_action', { path: '/inventory_batch_details', record_id: row._id, label: 'View Details' }) %>
+          <% const actions = [];
+            if (can('/inventory_batch_details')) actions.push({ path: '/inventory_batch_details', label: 'View Details' });
+            for (const [index, action] of inventory_actions.entries()) {
+              if (!can(action.form) || row.status === 2) continue;
+              if (index !== 0 && (row.status !== 0 || row.quantity_on_hand_base <= row.reserved_quantity_base)) continue;
+              if (index === 2 && (row.quality_status !== 1 || row.quantity_on_hand_base <= rejected)) continue;
+              actions.push({ path: action.form, label: action.title });
+            } %>
+          <td><% if (actions.length) { %>
+            <%- include('../partials/stock_record_action', { actions, record_id: row._id }) %>
           <% } else { %>—<% } %></td>
         </tr>
       <% } %>

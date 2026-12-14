@@ -15,6 +15,23 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 
 ---
 
+## 2026-12-14 · Day 09 regional inventory operations
+
+Planned and implemented December 14, 2026. Verified in the isolated test environment on December 14. Configured development database rollout awaits the two commands in the README. No changes were applied to the configured database.
+
+Edit City now saves adjustment and wastage reasons, expiry warning days, and notes requirements with the city. Referenced reasons retain their IDs and can be disabled. The Product form exposes the explicit policy for selling undated inventory and defaults it to off. Inventory includes separate lists and authorized hidden forms for adjustments, wastage, inspections and same-warehouse transfers, along with expiry and movement histories. Confirmations commit batch quantities and cost, operation and movement history, and audit entries together. Existing regional filters also apply to lists, detail pages, and mutations.
+
+### Files and indexes
+
+- Added `admin/controllers/inventory_operation_controller.js` and the `operation_form.ejs`, `history_list.ejs` and `history_details.ejs` views in `admin/views/inventory/`. Updated the inventory routes and existing list and detail views, City and Product forms and controllers, shared admin JavaScript and view formatting and navigation, and menu authorization.
+- Added `shared/models/inventory_operation.js` and `shared/services/inventory.js`. Updated the City, Product, Inventory Batch, Stock Movement and Activity Log models and the Stock Receipt controller. Batch uniqueness includes the source operation so linked segments retain their receipt item IDs. The operations collection enforces unique public IDs and per-batch idempotency keys. It indexes city reasons and regional history. Stock Movements continue to enforce unique batch, type and reference combinations and have date-ordered list indexes.
+- Updated `scripts/seed/seed_master_data.js`, `scripts/seed/seed_menus.js` and `scripts/seed/migrate_regions.js`. The index seed builds the new batch uniqueness index before retiring the older one. The menu seed adds six visible Inventory menus and nine separate hidden grants. The geography migration accepts historical movement zones within the same warehouse after a full-batch transfer.
+- Added `tests/integration/inventory_operations.test.js`. Updated the receiving fixture to opt in to undated stock and the admin menu test to assert the new menu totals. Updated `CLAUDE.md`, `README.md` and the master specification and development plan.
+
+### Verification
+
+The baseline suite passed 110 tests. The completed suite passed 117 tests on the local replica set, and lint and the Git whitespace check passed. Integration tests covered the 50 → 45 → 43 PCS sequence and split into 23 and 20 PCS, cost reconciliation, quality release and disposal, whole grams, expiry boundaries, FEFO order, regional permissions, CSRF, concurrent updates and transaction rollback. Headless Edge verified editing and reloading city reasons, multiple rows, active switches, row removal, dark mode, the $3.00 wastage estimate, and confirmation details on a plain POST URL.
+
 ## 2026-12-13 · Day 08.1 country, region and regional administration
 
 Implemented Country and Operational Region management, geography-aware city and admin forms, and regional authorization for suppliers, warehouses, zones, pricing, purchases, receiving, inventory, and audit history. Geographic assignments use validated parents. Regional administrators can manage their own Sub Admins. Only Global General Admins manage geographic definitions, global menus, and catalog structure.

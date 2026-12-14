@@ -140,7 +140,7 @@ before(async () => {
   const pcs = await Unit.findOne({ code: 'PCS' });
   ids.box = String((await Unit.create({ name_en: 'Box', name_so: 'Sanduuq', code: 'BOX', unit_type: 'COUNT', base_unit: 'piece', conversion_factor: 1 }))._id);
   ids.mango = String((await Product.create({ sku: 'RECEIVE-MANGO', name_en: 'Mango', name_so: 'Cambe', category_id: category._id,
-    selling_unit_id: pcs._id, minimum_qty_base: 1, increment_qty_base: 1, low_stock_threshold_base: 50 }))._id);
+    selling_unit_id: pcs._id, minimum_qty_base: 1, increment_qty_base: 1, low_stock_threshold_base: 50, allow_no_expiry: true }))._id);
   ids.potato = String((await Product.create({ sku: 'RECEIVE-POTATO', name_en: 'Potato', name_so: 'Baradho', category_id: category._id,
     selling_unit_id: ids.kg, minimum_qty_base: 500, increment_qty_base: 500 }))._id);
   sample = await purchase([mango('5', '6.00')]);
