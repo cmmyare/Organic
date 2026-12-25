@@ -21,6 +21,17 @@ const storage_type_schema = new mongoose.Schema({
   is_active: { type: Boolean, default: true },
 });
 
+const customer_type_schema = new mongoose.Schema({
+  name: { type: String, required: true, maxlength: 100, trim: true },
+  account_classification: { type: String, enum: ['PERSONAL', 'BUSINESS'], required: true },
+  is_active: { type: Boolean, default: true },
+});
+
+const center_location_schema = new mongoose.Schema({
+  type: { type: String, enum: ['Point'], required: true },
+  coordinates: { type: [Number], required: true },
+}, { _id: false });
+
 const city_schema = new mongoose.Schema({
   unique_id: { type: String, required: true, unique: true },
   name_en: { type: String, required: true, maxlength: 100 },
@@ -30,6 +41,8 @@ const city_schema = new mongoose.Schema({
   timezone: { type: String, required: true },
   is_active: { type: Boolean, default: true },
   storage_types: { type: [storage_type_schema], default: [] },
+  customer_types: { type: [customer_type_schema], default: [] },
+  center_location: { type: center_location_schema, default: null },
   adjustment_reasons: { type: [storage_type_schema], default: [] },
   wastage_reasons: { type: [storage_type_schema], default: [] },
   expiry_warning_days: { type: Number, default: 0, min: 0, validate: Number.isSafeInteger },

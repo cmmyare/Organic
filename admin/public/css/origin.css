@@ -384,3 +384,6 @@ body { background: var(--origin-page-bg); color: var(--origin-text); }
   background-color: var(--origin-surface);
   border-color: var(--origin-border);
 }
+
+.origin-map { height: 380px; border: 1px solid var(--origin-border); border-radius: 6px; z-index: 0; }
+.origin-map-point { background: var(--origin-green); border: 2px solid #FFFFFF; border-radius: 50%; box-shadow: 0 0 2px rgb(0 0 0 / 60%); }

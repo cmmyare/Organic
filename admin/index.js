@@ -37,6 +37,8 @@ const app = create_admin_app({
   session_secret: config.SESSION_SECRET,
   secure_cookie: is_deployed,
   timezone: config.APP_TIMEZONE,
+  map_tile_url: config.MAP_TILE_URL,
+  map_attribution: config.MAP_ATTRIBUTION,
   checks: { mongo: check_mongo, session_redis: make_redis_check(session_redis) },
 });
 

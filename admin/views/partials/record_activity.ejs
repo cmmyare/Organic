@@ -1,0 +1,8 @@
+<h2 class="h6 mt-3">Recent Activity</h2>
+<div class="origin-table-wrap"><table class="table table-sm align-middle origin-table">
+  <thead><tr><th>Date</th><th>Admin</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!activity.length) { %><tr><td colspan="3" class="text-center text-secondary">No activity recorded.</td></tr><% } %>
+    <% for (const log of activity) { %><tr><td class="text-nowrap"><%= format_date(log.created_at) %></td><td><%= log.admin_name %></td><td><%= log.action.replaceAll('_', ' ') %></td></tr><% } %>
+  </tbody>
+</table></div>

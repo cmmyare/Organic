@@ -1,0 +1,30 @@
+<%- include('../partials/layout_start') %>
+<% const rows = [
+  ['Zone ID', zone.unique_id], ['Zone name', zone.name], ['Country', zone.country_id?.name_en], ['Region', zone.region_id?.name_en], ['City', zone.city_id?.name_en],
+  ['Delivery fee', format_money(zone.delivery_fee_cents, zone.currency)], ['Minimum order', format_money(zone.minimum_order_amount_cents, zone.currency)],
+  ['Free delivery', zone.is_free_delivery_enabled ? 'From ' + format_money(zone.free_delivery_minimum_cents, zone.currency) : 'Off'], ['Currency', zone.currency],
+  ['Status', zone.is_active ? 'Active' : 'Inactive'], ['Customer addresses', String(address_count)], ['Created', format_date(zone.created_at)], ['Updated', format_date(zone.updated_at)], ['Description', zone.description],
+]; %>
+<div class="origin-form-header"><h1><%= title %></h1>
+  <div class="d-flex gap-2">
+    <% if (admin.type === 0 || allowed_urls.has('/edit_delivery_zone')) { %><form method="post" action="/edit_delivery_zone" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= zone._id %>"><button type="submit" class="btn btn-sm btn-origin">Edit</button></form><% } %>
+    <a class="btn btn-sm btn-outline-secondary" href="/delivery_zone_list">Back to list</a>
+  </div>
+</div>
+<dl class="origin-panel row g-2 mx-0 mb-3">
+  <% for (const [label, value] of rows) { %><div class="col-6 col-md-4 col-xl-3"><dt class="small text-secondary fw-normal"><%= label %></dt><dd class="mb-0 text-break"><%= value || '—' %></dd></div><% } %>
+</dl>
+<section class="origin-panel" id="coverage">
+  <h2 class="h6">Coverage</h2>
+  <div id="origin_map" class="origin-map" data-tile-url="<%= map_tile_url %>" data-tile-attribution="<%= map_attribution %>" data-mode="check" data-city-id="<%= zone.city_id?._id ?? '' %>" data-zone-id="<%= zone._id %>" data-boundary="<%= JSON.stringify(zone.boundary) %>" role="application" aria-label="Map of the delivery area. Click to check a location."></div>
+  <form class="row g-2 align-items-end mt-1 js_location_check">
+    <% for (const [name, label] of [['latitude', 'Latitude'], ['longitude', 'Longitude'], ['subtotal', 'Order amount (optional)']]) { %>
+      <div class="col-6 col-md-3"><label class="form-label small mb-1" for="<%= name %>"><%= label %></label><input class="form-control form-control-sm" id="<%= name %>" name="<%= name %>" inputmode="decimal" maxlength="20"></div>
+    <% } %>
+    <div class="col-6 col-md-3"><button type="submit" class="btn btn-sm btn-origin">Check Location</button></div>
+  </form>
+  <div class="form-text js_map_message">Click the map or enter coordinates to check any location in this city.</div>
+  <p class="mb-0 mt-2 fw-semibold js_location_result" role="status"></p>
+</section>
+<%- include('../partials/record_activity') %>
+<%- include('../partials/layout_end') %>

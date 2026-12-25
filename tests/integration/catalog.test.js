@@ -97,6 +97,13 @@ test('master data seed is idempotent: Fruits, Vegetables, PCS, KG and no Fish', 
   ids.pcs = String(pcs._id);
 });
 
+test('master data seed reuses an existing Mogadishu that has another code', async () => {
+  await City.updateOne({ code: 'MGQ' }, { $set: { code: 'MQ', unique_id: 'CITY-RENAMED' } });
+  assert.deepEqual(await seed_master_data(), { created: 0, total: 5 });
+  assert.equal(await City.countDocuments({ name_en: 'Mogadishu' }), 1);
+  await City.updateOne({ code: 'MQ' }, { $set: { code: 'MGQ', unique_id: 'CITY-MGQ' } });
+});
+
 test('new pages require a session', async () => {
   for (const url of ['/category_list', '/unit_list', '/warehouse_list', '/storage_zone_list', '/product_list', '/add_product']) {
     const res = await request(app).get(url);

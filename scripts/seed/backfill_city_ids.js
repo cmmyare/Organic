@@ -31,8 +31,8 @@ try {
   console.log('Legacy indexes to replace:', retired);
   if (apply) {
     await seed_master_data();
-    const city = await City.findOne({ code: 'MGQ', name_en: 'Mogadishu', name_so: 'Muqdisho' }).collation(name_collation).select('_id').lean();
-    if (!city) throw new Error('The Mogadishu seed does not match the expected city names and code.');
+    const city = await City.findOne({ name_en: 'Mogadishu', name_so: 'Muqdisho' }).collation(name_collation).select('_id').lean();
+    if (!city) throw new Error('The Mogadishu seed does not match the expected city names.');
     const session = await mongoose.startSession();
     try {
       await session.withTransaction(async () => {

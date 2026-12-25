@@ -12,8 +12,36 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 | 2026-12-09 | 05 Products (completed) + 06 Pricing + coding/filter standards | IN REVIEW | 84/84 tests (twice); lint clean; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit. Image upload BLOCKED (no S3 credentials) |
 
 | 2026-12-10 | 07 Cities, city pricing, suppliers and purchase orders | IN REVIEW | 94/94 tests on an isolated MongoDB replica set, lint clean | Existing database rollout pending. |
+| 2026-12-25 | 10 Customers, addresses and delivery zones | IN REVIEW | 143/143 tests on an isolated MongoDB replica set, lint clean, demo data verified; not committed | Founder review, then commit. Old price index rollout pending. |
 
 ---
+
+## 2026-12-25 · Day 10 customers, addresses and delivery zones · IN REVIEW
+
+Originally planned for 2026-12-15 and restarted on 2026-12-25. The original Dec 15 local work is unavailable. This is a rebuild on commit `7689a54`. The changes are uncommitted and wait for founder approval, so no Day 10 commit exists yet.
+
+### Built
+
+- City customer types and map center in Edit City.
+- Customer list, registration, editing, status and details. Address list, form, default and status. Delivery zone list, map form, status, details and location check.
+- Models and indexes: `customers` (unique `unique_id`, unique `normalized_phone`, regional indexes), `customer_addresses` (one default per customer, 2dsphere) and `delivery_zones` (unique name per city, 2dsphere).
+- 13 menus. Demo seed `scripts/seed/seed_demo.js`.
+
+### Fixed before Day 10
+
+- `npm run city:backfill -- --apply` and the master data seed looked for Mogadishu by code `MGQ`. The development database uses `MQ`, so the backfill failed. Both now find the city by name. A regression test covers the seed.
+
+### Verification
+
+- Baseline before changes: 117 of 117 tests passed. After Day 10: 143 of 143 passed. Lint is clean.
+- Day 09 on the `organic` demo database: receiving, adjustments, wastage, quality hold and release, expiry, FEFO and regional access were checked against stored balances. Final stock: mango 100 PCS, potato 95 KG and 95 KG released from hold, expiry fixtures 20, 30 and 50 PCS.
+- Day 10 on the `organic` demo database: customer types, a zone, two customers, two addresses and a default switch were created in the browser. 33 of 33 HTTP and database checks passed.
+
+### Open
+
+- The old global price indexes still exist in `organic`, so pricing one product in a second city returns a conflict. The fix is `npm run city:backfill -- --apply`. It waits for founder approval.
+- An accepted batch cannot be placed on hold later. Stock can be held only at receiving.
+- An unexpected server error on an AJAX route returns an HTML page instead of the JSON envelope. This predates Day 10.
 
 ## 2026-12-14 · Day 09 regional inventory operations
 

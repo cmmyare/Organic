@@ -14,6 +14,9 @@ import { StockReceipt } from '../../shared/models/stock_receipt.js';
 import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { StockMovement } from '../../shared/models/stock_movement.js';
 import { InventoryOperation } from '../../shared/models/inventory_operation.js';
+import { Customer } from '../../shared/models/customer.js';
+import { CustomerAddress } from '../../shared/models/customer_address.js';
+import { DeliveryZone } from '../../shared/models/delivery_zone.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
 import { name_collation } from '../../shared/constants/name_collation.js';
 
@@ -34,7 +37,7 @@ async function create_master_indexes() {
   if (await InventoryBatch.collection.indexExists(old_batch_index)) {
     await InventoryBatch.collection.dropIndex(old_batch_index);
   }
-  await Promise.all([Country.createIndexes(), Region.createIndexes()]);
+  await Promise.all([Country.createIndexes(), Region.createIndexes(), Customer.createIndexes(), CustomerAddress.createIndexes(), DeliveryZone.createIndexes()]);
 }
 
 export async function seed_master_data() {
@@ -55,10 +58,10 @@ export async function seed_master_data() {
     if (!result.lastErrorObject.updatedExisting) created += 1;
   }
   const now = new Date();
-  const city = await City.findOneAndUpdate({ $or: [{ unique_id: 'CITY-MGQ' }, { code: 'MGQ' }] }, { $setOnInsert: {
+  const city = await City.findOneAndUpdate({ $or: [{ unique_id: 'CITY-MGQ' }, { code: 'MGQ' }, { name_en: 'Mogadishu' }] }, { $setOnInsert: {
     unique_id: 'CITY-MGQ', code: 'MGQ', name_en: 'Mogadishu', name_so: 'Muqdisho', created_at: now, updated_at: now,
     currency: 'USD', timezone: 'Africa/Mogadishu', is_active: true,
-  } }, { ...options, timestamps: false });
+  } }, { ...options, timestamps: false, collation: name_collation });
   if (!city.lastErrorObject.updatedExisting) created += 1;
   return { created, total: categories.length + units.length + 1 };
 }

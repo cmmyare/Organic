@@ -7,11 +7,13 @@ import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Country } from '../../shared/models/country.js';
 import { Region } from '../../shared/models/region.js';
 import { InventoryOperation } from '../../shared/models/inventory_operation.js';
+import { Customer } from '../../shared/models/customer.js';
+import { parse_coordinate } from '../../shared/utils/geo.js';
 import { regional_fields } from '../../shared/utils/regional_scope.js';
 import { geography_filter, geography_options } from '../middleware/geography.js';
 
 const search_fields = { name_en: 'English name', name_so: 'Somali name', code: 'Code', unique_id: 'ID' };
-const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types adjustment_reasons wastage_reasons expiry_warning_days require_adjustment_notes require_wastage_notes created_by updated_by created_at updated_at __v country_id region_id';
+const city_fields = 'unique_id name_en name_so code currency timezone is_active procurement_revision procurement_settings storage_types customer_types center_location adjustment_reasons wastage_reasons expiry_warning_days require_adjustment_notes require_wastage_notes created_by updated_by created_at updated_at __v country_id region_id';
 
 export async function list_city(req, res) {
   const q = String(req.query.q || '').trim().slice(0, 100);
@@ -153,6 +155,58 @@ export async function save_city(req, res) {
       }
     }
   }
+  const previous_customer_types = before?.customer_types ?? [];
+  const customer_types = [];
+  const removed_customer_types = new Map();
+  const reclassified_types = [];
+  if (body.customer_types !== undefined) {
+    for (const type of previous_customer_types) removed_customer_types.set(String(type._id), type);
+    const names = new Set();
+    if (!Array.isArray(body.customer_types) || body.customer_types.length > 50) fields.customer_types = 'Enter up to 50 customer types.';
+    else {
+      for (const row of body.customer_types) {
+        if (!(typeof row?.name === 'string' && typeof row.is_active === 'boolean' && ['PERSONAL', 'BUSINESS'].includes(row.account_classification))) {
+          fields.customer_types = 'Enter a name, account classification and active status for every customer type.';
+          break;
+        }
+        const name = row.name.normalize('NFKC').trim().replace(/\s+/g, ' ');
+        if (!name || name.length > 100) {
+          fields.customer_types = 'Customer type names must be 1–100 characters.';
+          break;
+        }
+        if (names.has(name.toLowerCase())) {
+          fields.customer_types = 'Customer type names must be unique within a city.';
+          break;
+        }
+        names.add(name.toLowerCase());
+        let _id = new mongoose.Types.ObjectId();
+        if (row._id) {
+          const previous = removed_customer_types.get(row._id);
+          if (!previous) {
+            fields.customer_types = 'A customer type is invalid or was included more than once.';
+            break;
+          }
+          _id = previous._id;
+          removed_customer_types.delete(row._id);
+          if (previous.account_classification !== row.account_classification) reclassified_types.push(_id);
+        }
+        customer_types.push({ _id, name, account_classification: row.account_classification, is_active: row.is_active });
+      }
+    }
+  }
+  let center_location;
+  if (body.center_latitude !== undefined || body.center_longitude !== undefined) {
+    const latitude_text = String(body.center_latitude ?? '').trim();
+    const longitude_text = String(body.center_longitude ?? '').trim();
+    center_location = null;
+    if (latitude_text || longitude_text) {
+      const latitude = parse_coordinate(latitude_text, 90);
+      const longitude = parse_coordinate(longitude_text, 180);
+      if (latitude === null) fields.center_latitude = 'Enter a latitude from -90 to 90, or clear both map center fields.';
+      if (longitude === null) fields.center_longitude = 'Enter a longitude from -180 to 180, or clear both map center fields.';
+      center_location = { type: 'Point', coordinates: [longitude, latitude] };
+    }
+  }
   const inventory_settings = {};
   const removed_reasons = [];
   for (const field of ['adjustment_reasons', 'wastage_reasons']) {
@@ -199,6 +253,7 @@ export async function save_city(req, res) {
     let message = 'Check the highlighted fields.';
     if (fields.charges) message = fields.charges;
     if (fields.storage_types) message = fields.storage_types;
+    if (fields.customer_types) message = fields.customer_types;
     if (fields.adjustment_reasons) message = fields.adjustment_reasons;
     if (fields.wastage_reasons) message = fields.wastage_reasons;
     return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message, fields } });
@@ -209,12 +264,16 @@ export async function save_city(req, res) {
     currency: before?.currency ?? 'USD', timezone, is_active: body.is_active, procurement_settings, updated_by: req.admin._id, ...inventory_settings,
   };
   if (body.storage_types !== undefined) values.storage_types = storage_types;
+  if (body.customer_types !== undefined) values.customer_types = customer_types;
+  if (center_location !== undefined) values.center_location = center_location;
   let city;
   const session = await mongoose.startSession();
   try {
     city = await session.withTransaction(async () => {
       if (existing.size && await StorageZone.exists({ storage_type_id: { $in: [...existing.values()] } }).session(session)) return 'storage';
       if (removed_reasons.length && await InventoryOperation.exists({ city_id: before._id, reason_id: { $in: removed_reasons } }).session(session)) return 'reason';
+      if (removed_customer_types.size && await Customer.exists({ customer_type_id: { $in: [...removed_customer_types.keys()] } }).session(session)) return 'customer_type';
+      if (reclassified_types.length && await Customer.exists({ customer_type_id: { $in: reclassified_types } }).session(session)) return 'customer_classification';
       if (location.region_id && (values.is_active || !before)) {
         if (!await Country.exists({ _id: location.country_id, is_active: true }).session(session)) return 'geography';
         const region = await Region.updateOne({ _id: location.region_id, country_id: location.country_id, is_active: true },
@@ -229,6 +288,8 @@ export async function save_city(req, res) {
     });
     if (city === 'geography') return res.status(400).json({ success: false, error: { code: 'INVALID_REGION', message: 'Choose an active region in the selected country.' } });
     if (city === 'storage') return res.status(409).json({ success: false, error: { code: 'STORAGE_TYPE_IN_USE', message: 'A storage zone uses this type. Disable the type instead.', fields: { storage_types: 'Disable types used by existing zones.' } } });
+    if (city === 'customer_type') return res.status(409).json({ success: false, error: { code: 'CUSTOMER_TYPE_IN_USE', message: 'A customer uses this customer type. Disable the type instead.' } });
+    if (city === 'customer_classification') return res.status(409).json({ success: false, error: { code: 'CUSTOMER_TYPE_IN_USE', message: 'A customer uses this customer type, so its account classification cannot change. Add a new type instead.' } });
     if (city === 'reason') return res.status(409).json({ success: false, error: { code: 'INVENTORY_REASON_IN_USE', message: 'A confirmed inventory operation uses this reason. Disable the reason instead.' } });
     if (!city) return res.status(409).json({ success: false, error: { code: 'CITY_CHANGED', message: 'This city changed. Reload it before saving.' } });
   } catch (error) {
@@ -245,6 +306,10 @@ export async function save_city(req, res) {
   if (values.storage_types && JSON.stringify(previous_types) !== JSON.stringify(storage_types)) {
     changes.push({ admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_storage_updated', target_type: 'city',
       target_id: city._id, before: previous_types, after: storage_types, request_id: req.id });
+  }
+  if (values.customer_types && JSON.stringify(previous_customer_types) !== JSON.stringify(customer_types)) {
+    changes.push({ admin_id: req.admin._id, admin_name: req.admin.name, action: 'city_customer_types_updated', target_type: 'city',
+      target_id: city._id, before: previous_customer_types, after: customer_types, request_id: req.id });
   }
   for (const charge of city.procurement_settings) {
     const old = previous_charges.get(String(charge._id));

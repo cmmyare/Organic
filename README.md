@@ -192,6 +192,59 @@ Grant each Sub Admin the needed list, form and detail menus. The form grant cove
 6. Use a batch with a past expiry and another within the city's warning period. Check **Expiry Monitoring** and **Stock Overview**. A batch expires at the start of the day after its expiry date in the city's time zone. A warning of zero disables advance notices. Undated stock is available only when the product explicitly allows it. FEFO orders eligible dated stock by expiry, then receipt date, then batch ID, with eligible undated stock last.
 7. As a Central Regional Admin and a Central Sub Admin, verify Southern records and totals stay out of view. Submit a known Southern batch ID through a protected form and verify access is denied. Give the Sub Admin the Wastage list grant alone and verify it cannot register wastage.
 
+## Day 10 customers, addresses and delivery zones
+
+Run from the repository root. Check that `MONGO_URI` points to the intended development database first. Every command is safe to repeat.
+
+```powershell
+npm run seed:menus
+npm run seed:master_data -- --indexes-only
+```
+
+`MAP_TILE_URL` and `MAP_ATTRIBUTION` are optional. The default is OpenStreetMap, which suits development and light use. Choose a tile provider with a service agreement before production traffic.
+
+| Menu | Visible page | Hidden pages (grant separately) | Actions covered by the grant |
+|---|---|---|---|
+| Customers | GET, POST `/customer_list` | GET `/add_customer` | `/save_customer_details` |
+| | | POST `/edit_customer` | `/update_customer_details`, `/update_customer_status` |
+| | | POST `/customer_details`, `/customer_address_list` | |
+| | | POST `/add_customer_address` | `/save_customer_address` |
+| | | POST `/edit_customer_address` | `/update_customer_address`, `/set_default_customer_address`, `/update_customer_address_status` |
+| Delivery | GET `/delivery_zone_list` | GET `/add_delivery_zone` | `/save_delivery_zone` |
+| | | POST `/edit_delivery_zone` | `/update_delivery_zone`, `/update_delivery_zone_status` |
+| | | POST `/delivery_zone_details` | |
+
+The map lookups `/get_city_delivery_zones` and `/get_delivery_zone_by_location` are available to admins who can open a page with a map. Type 0 admins need no assignment. For a Type 1 admin, open Settings → Admins → Edit and select the menus.
+
+Set up a city in this order: add customer types and the map center in Edit City, create delivery zones, then register customers and addresses.
+
+### Demo data
+
+Start the admin server, then run the seed in a second terminal. It refuses to run unless `NODE_ENV` is `development` and `--database` matches `MONGO_URI`. It needs active Mogadishu and Gaalkacyo cities in two regions.
+
+```powershell
+npm run seed:demo -- --database organic
+npm run seed:demo -- --database organic --verify
+```
+
+The demo accounts are `demo.global@origin.test`, `demo.south@origin.test`, `demo.central@origin.test`, `demo.south.readonly@origin.test` and `demo.south.editor@origin.test`. Their generated password is in `.env.demo`, which Git ignores. All phones, areas and addresses are fictional, and no message is sent.
+
+### Manual verification
+
+| Zone | Corners (longitude, latitude) | Fee | Minimum | Free from |
+|---|---|---|---|---|
+| Zone A, Mogadishu | 45.30–45.32, 2.03–2.05 | $1.00 | $5.00 | $20.00 |
+| Zone B, Mogadishu | 45.32–45.34, 2.03–2.05 | $2.50 | $5.00 | Off |
+| Zone C, Mogadishu, inactive | 45.34–45.36, 2.03–2.05 | $1.75 | $5.00 | Off |
+| Central Zone, Gaalkacyo | 47.42–47.44, 6.76–6.78 | $3.00 | $10.00 | $40.00 |
+
+1. Edit City → Mogadishu: an inactive customer type must not appear in Add Customer.
+2. Add Customer: choosing a business type shows Business Details and requires a business name.
+3. Add two addresses at latitude 2.04, longitude 45.31 and 45.33. They belong to Zone A and Zone B, and only the first is the default. Set the other as default and check that the first is unset.
+4. Move an address to latitude 2.08, longitude 45.31. It is kept and marked outside coverage.
+5. Delivery Zones → Zone A → View Coverage: at 2.04, 45.31, an order of $3 is below the minimum, $12 costs $1.00, and $20 or $25 is free.
+6. Sign in as `demo.south` and check that Gaalkacyo records are missing. Sign in as `demo.south.readonly` and check that add, edit and status actions are missing.
+
 ## Run
 
 Nodemon restarts the admin when admin or shared files change. It restarts the API when app or shared files change. Start the two development processes with the commands below.

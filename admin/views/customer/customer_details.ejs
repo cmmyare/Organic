@@ -1,0 +1,29 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<% const business = customer.business_details; %>
+<% const rows = [
+  ['Customer ID', customer.unique_id], ['Name', customer.first_name + ' ' + customer.last_name], ['Account classification', classifications[customer.account_classification]],
+  ['Customer type', type?.name], ['Phone', customer.phone], ['Phone verified', customer.is_phone_verified ? 'Yes' : 'No'], ['Email', customer.email],
+  ['Preferred language', languages[customer.preferred_language]], ['Country', customer.country_id?.name_en], ['Region', customer.region_id?.name_en], ['City', customer.city_id?.name_en],
+  ['Registration source', sources[customer.registration_source]], ['Status', customer.is_active ? 'Active' : 'Inactive'], ['Registered', format_date(customer.created_at)], ['Notes', customer.notes],
+]; %>
+<% if (business) rows.push(['Business name', business.business_name], ['Contact person', business.contact_person], ['Contact phone', business.contact_phone],
+  ['Registration number', business.registration_number], ['Business address', business.business_address]); %>
+<div class="origin-form-header"><h1><%= title %></h1>
+  <div class="d-flex gap-2">
+    <% for (const [path, label] of [['/edit_customer', 'Edit'], ['/customer_address_list', 'Manage Addresses']]) { if (!can(path)) continue; %>
+      <form method="post" action="<%= path %>" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= customer._id %>"><button type="submit" class="btn btn-sm btn-origin"><%= label %></button></form>
+    <% } %>
+    <a class="btn btn-sm btn-outline-secondary" href="/customer_list">Back to list</a>
+  </div>
+</div>
+<dl class="origin-panel row g-2 mx-0 mb-3">
+  <% for (const [label, value] of rows) { %><div class="col-6 col-md-4 col-xl-3"><dt class="small text-secondary fw-normal"><%= label %></dt><dd class="mb-0 text-break"><%= value || '—' %></dd></div><% } %>
+</dl>
+<div class="d-flex justify-content-between align-items-center mb-2"><h2 class="h6 mb-0">Delivery Addresses</h2>
+  <% if (can('/add_customer_address')) { %><form method="post" action="/add_customer_address" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="customer_id" value="<%= customer._id %>"><button type="submit" class="btn btn-sm btn-origin">Add Address</button></form><% } %>
+</div>
+<div id="page_alert" class="alert d-none" role="alert"></div>
+<%- include('address_table') %>
+<%- include('../partials/record_activity') %>
+<%- include('../partials/layout_end') %>

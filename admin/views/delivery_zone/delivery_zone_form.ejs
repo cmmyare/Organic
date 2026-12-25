@@ -1,0 +1,42 @@
+<%- include('../partials/layout_start') %>
+<% const locked = Boolean(zone) || !admin.can_view_all_regions; %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/delivery_zone_list">Back to list</a></div>
+<form class="origin-panel js_ajax_form js_delivery_zone_form" data-url="<%= zone ? '/update_delivery_zone' : '/save_delivery_zone' %>" data-redirect="/delivery_zone_list">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (zone) { %><input type="hidden" name="id" value="<%= zone._id %>"><% } %>
+  <div class="row g-3">
+    <%- include('../partials/geography_fields', { column: 'col-md-4', country_id: zone ? zone.country_id : admin.country_id, region_id: zone ? zone.region_id : admin.region_id, locked }) %>
+    <div class="col-md-4"><label class="form-label" for="city_id">City</label>
+      <select class="form-select" id="city_id" name="city_id" required <% if (zone) { %>disabled<% } %>>
+        <option value="">Choose a city</option>
+        <% for (const city of cities) { %><option value="<%= city._id %>" data-parent-id="<%= city.region_id %>" data-city-id="<%= city.country_id %>" <% if (zone) { %>selected<% } %>><%= city.name_en %></option><% } %>
+      </select><div class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-4"><label class="form-label" for="name">Zone Name</label><input class="form-control" id="name" name="name" maxlength="100" value="<%= zone?.name ?? '' %>" required><div class="invalid-feedback"></div></div>
+    <div class="col-md-4"><label class="form-label" for="description">Description (optional)</label><input class="form-control" id="description" name="description" maxlength="500" value="<%= zone?.description ?? '' %>"><div class="invalid-feedback"></div></div>
+    <div class="col-12">
+      <p class="form-label mb-1">Map Boundary</p>
+      <div id="origin_map" class="origin-map" data-tile-url="<%= map_tile_url %>" data-tile-attribution="<%= map_attribution %>" data-mode="draw" data-zone-id="<%= zone?._id ?? '' %>" data-boundary="<%= zone ? JSON.stringify(zone.boundary) : '' %>" role="application" aria-label="Map. Click to add boundary points."></div>
+      <div class="form-text js_map_message">Choose a city, then click the map to add boundary points.</div>
+      <div class="d-flex flex-wrap gap-2 align-items-end mt-2">
+        <div><label class="form-label small mb-1" for="point_latitude">Point latitude</label><input class="form-control form-control-sm" id="point_latitude" inputmode="decimal" maxlength="20"></div>
+        <div><label class="form-label small mb-1" for="point_longitude">Point longitude</label><input class="form-control form-control-sm" id="point_longitude" inputmode="decimal" maxlength="20"></div>
+        <button type="button" class="btn btn-sm btn-outline-success js_add_point">Add Point</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary js_undo_point">Undo Last Point</button>
+        <button type="button" class="btn btn-sm btn-outline-danger js_clear_points">Clear Boundary</button>
+        <span class="small text-secondary js_point_count" role="status">0 points</span>
+      </div>
+      <div class="form-text">Drag a point to move it. Click a point to remove it. Points near another zone’s corner snap to that corner.</div>
+    </div>
+    <% for (const [name, label, cents] of [['delivery_fee', 'Delivery Fee', zone?.delivery_fee_cents], ['minimum_order_amount', 'Minimum Order Amount', zone?.minimum_order_amount_cents], ['free_delivery_minimum', 'Free Delivery Minimum Amount', zone?.free_delivery_minimum_cents]]) { %>
+      <div class="col-md-4 <%= name === 'free_delivery_minimum' && !zone?.is_free_delivery_enabled ? 'd-none' : '' %>" id="<%= name %>_field"><label class="form-label" for="<%= name %>"><%= label %></label>
+        <div class="input-group has-validation"><span class="input-group-text js_zone_currency"><%= zone?.currency ?? '—' %></span>
+          <input class="form-control" id="<%= name %>" name="<%= name %>" inputmode="decimal" maxlength="12" value="<%= Number.isSafeInteger(cents) ? decimal_amount(cents) : '' %>" <% if (name !== 'free_delivery_minimum') { %>required<% } %>><div class="invalid-feedback"></div></div>
+      </div>
+    <% } %>
+    <div class="col-md-4"><input class="form-check-input" type="checkbox" id="is_free_delivery_enabled" name="is_free_delivery_enabled" <% if (zone?.is_free_delivery_enabled) { %>checked<% } %>> <label class="form-check-label" for="is_free_delivery_enabled">Enable free delivery</label></div>
+    <div class="col-md-4"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <% if (zone?.is_active !== false) { %>checked<% } %>> <label class="form-check-label" for="is_active">Active</label></div>
+  </div>
+  <div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/delivery_zone_list">Cancel</a><button type="submit" class="btn btn-origin">Save Delivery Zone</button></div>
+</form>
+<%- include('../partials/layout_end') %>

@@ -22,6 +22,8 @@ import purchase_order_routes from './routes/purchase_order.js';
 import stock_receipt_routes from './routes/stock_receipt.js';
 import inventory_routes from './routes/inventory.js';
 import geography_routes from './routes/geography.js';
+import customer_routes from './routes/customer.js';
+import delivery_zone_routes from './routes/delivery_zone.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
 const node_modules_dir = path.join(admin_dir, '..', 'node_modules');
@@ -36,6 +38,8 @@ export function create_admin_app({
   secure_cookie = false,
   session_idle_ms = 15 * 60 * 1000,
   timezone = 'Africa/Mogadishu',
+  map_tile_url = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  map_attribution = '© OpenStreetMap contributors',
 }) {
   const app = express();
   app.set('case sensitive routing', true);
@@ -47,6 +51,8 @@ export function create_admin_app({
   app.set('session_cookie_name', session_cookie_name);
   const date_format = new Intl.DateTimeFormat('en-GB', { timeZone: timezone, dateStyle: 'medium', timeStyle: 'short' });
   app.locals.timezone = timezone;
+  app.locals.map_tile_url = map_tile_url;
+  app.locals.map_attribution = map_attribution;
   app.locals.format_date = (date) => (date ? date_format.format(date) : '—');
   app.locals.format_qty = (qty, unit) => {
     if (!unit || !Number.isSafeInteger(qty)) return '—';
@@ -71,13 +77,16 @@ export function create_admin_app({
 
   app.use(request_id_middleware);
   app.use(pinoHttp({ logger, genReqId: (req) => req.id, autoLogging: { ignore: (req) => req.url.startsWith('/health') } }));
-  app.use(helmet());
+  const map_tile_origin = 'https://' + map_tile_url.split('/')[2].replace('{s}', '*');
+  app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:', map_tile_origin] } } }));
 
   app.use(create_health_router({ service: 'origin-admin', checks }));
   app.use('/public', express.static(path.join(admin_dir, 'public'), { maxAge: '1h' }));
   app.use('/vendor/bootstrap', express.static(path.join(node_modules_dir, 'bootstrap', 'dist'), { maxAge: '7d' }));
   app.use('/vendor/jquery', express.static(path.join(node_modules_dir, 'jquery', 'dist'), { maxAge: '7d' }));
   app.use('/vendor/select2', express.static(path.join(node_modules_dir, 'select2', 'dist'), { maxAge: '7d' }));
+
+  app.use('/vendor/leaflet', express.static(path.join(node_modules_dir, 'leaflet', 'dist'), { maxAge: '7d' }));
 
   app.use(express.urlencoded({ extended: false, limit: '20kb' }));
   app.use('/confirm_stock_receiving', express.json({ limit: '128kb' }));
@@ -117,6 +126,8 @@ export function create_admin_app({
   stock_receipt_routes(app);
   inventory_routes(app);
   geography_routes(app);
+  customer_routes(app);
+  delivery_zone_routes(app);
 
   app.use((req, res) => {
     res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'The page you requested does not exist.' });

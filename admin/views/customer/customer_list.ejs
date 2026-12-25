@@ -1,0 +1,56 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<h1 class="visually-hidden">Customers</h1>
+<% if (can('/add_customer')) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/add_customer">Add Customer</a></div><% } %>
+<form method="post" action="/customer_list" id="customer_filters" class="origin-panel origin-filters">
+  <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+  <div class="row g-2 align-items-end">
+    <%- include('../partials/list_search') %>
+    <%- include('../partials/receiving_dates', { date_label: 'Registered' }) %>
+    <%- include('../partials/geography_filters') %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All Cities', options: cities.map((row) => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
+    <%- include('../partials/list_select', { name: 'customer_type_id', label: 'Customer Type', empty: 'All', options: type_options, selected: filters.customer_type_id }) %>
+    <%- include('../partials/list_select', { name: 'account_classification', label: 'Account Classification', empty: 'All', options: Object.entries(classifications), selected: filters.account_classification }) %>
+    <%- include('../partials/list_select', { name: 'registration_source', label: 'Registration Source', empty: 'All', options: Object.entries(sources), selected: filters.registration_source }) %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: [['1', 'Active'], ['0', 'Inactive']], selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination', { post_pagination: true }) %>
+</form>
+<div id="page_alert" class="alert d-none" role="alert"></div>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
+  <thead><tr><th>Customer ID</th><th>Customer Name</th><th>Phone</th><th>Customer Type</th><th>City</th><th>Registration Source</th><th>Phone Verified</th><th>Status</th><th>Registered At</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!customers.length) { %><tr><td colspan="10" class="text-center text-secondary py-4">No customers found.</td></tr><% } %>
+    <% for (const row of customers) { %>
+      <tr>
+        <td class="text-nowrap"><strong><%= row.unique_id %></strong></td>
+        <td><%= row.first_name %> <%= row.last_name %><% if (row.business_details) { %><div class="small text-secondary"><%= row.business_details.business_name %></div><% } %></td>
+        <td class="text-nowrap"><%= row.phone %></td>
+        <td><%= type_names.get(String(row.customer_type_id)) ?? '—' %><div class="small text-secondary"><%= classifications[row.account_classification] %></div></td>
+        <td><%= city_names.get(String(row.city_id)) ?? '—' %></td>
+        <td><%= sources[row.registration_source] %></td>
+        <td><%= row.is_phone_verified ? 'Yes' : 'No' %></td>
+        <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
+        <td class="text-nowrap"><%= format_date(row.created_at) %></td>
+        <td>
+          <% const pages = [['/customer_details', 'View Details'], ['/edit_customer', 'Edit'], ['/customer_address_list', 'Manage Addresses']].filter(([path]) => can(path)); %>
+          <% if (pages.length) { %>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <% for (const [path, label] of pages) { %>
+                <li><form method="post" action="<%= path %>" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= row._id %>">
+                  <button type="submit" class="dropdown-item"><%= label %></button></form></li>
+              <% } %>
+              <% if (can('/edit_customer')) { %>
+                <li><button type="button" class="dropdown-item js_post_action" data-url="/update_customer_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= !row.is_active %>" data-post-redirect="customer_filters"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li>
+              <% } %>
+            </ul>
+          </div>
+          <% } else { %>—<% } %>
+        </td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<%- include('../partials/layout_end') %>

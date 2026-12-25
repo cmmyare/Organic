@@ -41,6 +41,31 @@ const menu_groups = [
     ],
   },
   {
+    title: 'Customers',
+    icon: 'people',
+    sort_order: 25,
+    children: [
+      { title: 'Customer List', url: '/customer_list', sort_order: 1 },
+      { title: 'Add Customer', url: '/add_customer', is_hidden: true, sort_order: 11 },
+      { title: 'Edit Customer', url: '/edit_customer', is_hidden: true, sort_order: 12 },
+      { title: 'Customer Details', url: '/customer_details', is_hidden: true, sort_order: 13 },
+      { title: 'Customer Addresses', url: '/customer_address_list', is_hidden: true, sort_order: 14 },
+      { title: 'Add Customer Address', url: '/add_customer_address', is_hidden: true, sort_order: 15 },
+      { title: 'Edit Customer Address', url: '/edit_customer_address', is_hidden: true, sort_order: 16 },
+    ],
+  },
+  {
+    title: 'Delivery',
+    icon: 'truck',
+    sort_order: 30,
+    children: [
+      { title: 'Delivery Zones', url: '/delivery_zone_list', sort_order: 1 },
+      { title: 'Add Delivery Zone', url: '/add_delivery_zone', is_hidden: true, sort_order: 11 },
+      { title: 'Edit Delivery Zone', url: '/edit_delivery_zone', is_hidden: true, sort_order: 12 },
+      { title: 'Delivery Zone Details', url: '/delivery_zone_details', is_hidden: true, sort_order: 13 },
+    ],
+  },
+  {
     title: 'Administration',
     icon: 'shield-lock',
     sort_order: 90,

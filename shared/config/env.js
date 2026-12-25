@@ -24,6 +24,11 @@ const env_schema = z
 
     SESSION_SECRET: z.string().min(32, 'must be at least 32 characters'),
     APP_TIMEZONE: z.string().default('Africa/Mogadishu'),
+
+    // Map tiles for the admin location and coverage maps. The URL is visible to browsers.
+    MAP_TILE_URL: z.string().regex(/^https:\/\/[^/]+\/.*\{z\}.*\{x\}.*\{y\}/, 'must be an https:// tile URL with {z}, {x} and {y}')
+      .default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+    MAP_ATTRIBUTION: z.string().default('© OpenStreetMap contributors'),
   })
   .superRefine((env, ctx) => {
     const strict = env.NODE_ENV === 'staging' || env.NODE_ENV === 'production';

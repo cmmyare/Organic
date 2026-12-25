@@ -19,6 +19,7 @@
     "lint": "eslint .",
     "seed:menus": "node scripts/seed/seed_menus.js",
     "seed:master_data": "node scripts/seed/seed_master_data.js",
+    "seed:demo": "node scripts/seed/seed_demo.js",
     "migrate:names": "node scripts/seed/migrate_bilingual_names.js",
     "city:backfill": "node scripts/seed/backfill_city_ids.js",
     "storage:migrate": "node scripts/seed/migrate_storage.js",
@@ -27,7 +28,12 @@
   },
   "nodemonConfig": {
     "signal": "SIGTERM",
-    "ignore": ["**/node_modules/**", "**/logs/**", "**/uploads/**", "**/docs/**"]
+    "ignore": [
+      "**/node_modules/**",
+      "**/logs/**",
+      "**/uploads/**",
+      "**/docs/**"
+    ]
   },
   "dependencies": {
     "bootstrap": "5.3.9",
@@ -39,9 +45,12 @@
     "express-session": "1.19.0",
     "helmet": "8.3.0",
     "jquery": "4.1.0",
+    "leaflet": "1.9.4",
+    "libphonenumber-js": "1.13.19",
     "mongoose": "9.13.1",
     "pino": "10.4.0",
     "pino-http": "11.0.0",
+    "polygon-clipping": "0.15.7",
     "redis": "6.4.0",
     "select2": "4.2.0",
     "zod": "4.6.7"

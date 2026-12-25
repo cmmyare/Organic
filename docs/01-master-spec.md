@@ -191,6 +191,10 @@ The expiry date remains valid until midnight starting the following day in the c
 
 ## 07. Customers, delivery zones and contracts
 
+> **Implemented 2026-12-25 (Day 10).** Classifications are PERSONAL and BUSINESS. Named customer types (such as Individual or Hotel) are configured per city. The phone is a global identity: one E.164 number belongs to one customer in all regions, including future app sign-up, which will verify it by OTP and set `is_phone_verified`. OTP delivery and login are not built. Every customer, address and zone carries its country and region, taken from the city. Regional admins see only their region.
+>
+> A customer owns its addresses, and at most one active address is the default. Locations are GeoJSON points in `[longitude, latitude]` order. Delivery zones are non-overlapping city polygons with a fee, minimum order and optional free-delivery threshold in integer cents. The server detects the zone from the coordinates. Outside every active zone, delivery is unavailable. Moving a customer to another region needs a future controlled workflow with approval, address review and an audit record. Orders (§08) will call `shared/services/delivery.js` again at checkout and snapshot the address, zone, fee and thresholds.
+
 Customers: E.164 phone unique, name, locale, type INDIVIDUAL/BUSINESS, active, optional business profile.
 Addresses: label, district, zone_id, text, confirmed lat/lon, contact, default; ownership enforced. Zone: name,
 `fee_cents`, active, optional windows/capacity, service area. Server validates serviceability.

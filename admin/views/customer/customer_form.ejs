@@ -1,0 +1,63 @@
+<%- include('../partials/layout_start') %>
+<% const can_view = admin.type === 0 || allowed_urls.has('/customer_details'); %>
+<% const business = customer?.business_details; %>
+<% const locked = Boolean(customer) || !admin.can_view_all_regions; %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/customer_list">Back to list</a></div>
+<form class="origin-panel js_ajax_form js_customer_form" data-url="<%= customer ? '/update_customer_details' : '/save_customer_details' %>" data-redirect="/customer_list" data-post-redirect="customer_details_navigation">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (customer) { %><input type="hidden" name="id" value="<%= customer._id %>"><% } %>
+  <div class="row g-3">
+    <%- include('../partials/geography_fields', { column: 'col-md-4', country_id: customer ? customer.country_id : admin.country_id, region_id: customer ? customer.region_id : admin.region_id, locked }) %>
+    <div class="col-md-4"><label class="form-label" for="city_id">City</label>
+      <select class="form-select" id="city_id" name="city_id" required <% if (has_addresses) { %>disabled<% } %>>
+        <option value="">Choose a city</option>
+        <% for (const city of cities) { %><option value="<%= city._id %>" data-parent-id="<%= city.region_id %>" data-city-id="<%= city.country_id %>" <% if (customer?.city_id.equals(city._id)) { %>selected<% } %>><%= city.name_en %></option><% } %>
+      </select>
+      <div class="invalid-feedback"></div>
+      <% if (has_addresses) { %><div class="form-text">The city is fixed while the customer has delivery addresses.</div><% } %>
+    </div>
+    <div class="col-md-4"><label class="form-label" for="customer_type_id">Customer Type</label>
+      <select class="form-select" id="customer_type_id" name="customer_type_id" required>
+        <option value="">Choose a customer type</option>
+        <% for (const type of types) { %>
+          <option value="<%= type._id %>" data-parent-id="<%= type.city._id %>" data-city-id="<%= type.city.country_id %>" data-region-id="<%= type.city.region_id %>" data-classification="<%= type.account_classification %>" <% if (type.selected) { %>selected<% } %>><%= type.name %><% if (!type.is_active) { %> (inactive)<% } %></option>
+        <% } %>
+      </select>
+      <div class="invalid-feedback"></div>
+      <div class="form-text js_customer_type_help">Choose a city to see its customer types.</div>
+    </div>
+    <% for (const [name, label, type, limit, required] of [
+      ['first_name', 'First Name', 'text', 60, true], ['last_name', 'Last Name', 'text', 60, true], ['phone', 'Phone Number', 'tel', 30, true], ['email', 'Email (optional)', 'email', 254, false],
+    ]) { %>
+      <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+        <input class="form-control" id="<%= name %>" name="<%= name %>" type="<%= type %>" maxlength="<%= limit %>" value="<%= customer?.[name] ?? '' %>" autocomplete="off" <% if (required) { %>required<% } %>><div class="invalid-feedback"></div>
+      </div>
+    <% } %>
+    <div class="col-md-4"><label class="form-label" for="preferred_language">Preferred Language</label>
+      <select class="form-select" id="preferred_language" name="preferred_language" required>
+        <option value="">Choose a language</option>
+        <% for (const [value, label] of Object.entries(languages)) { %><option value="<%= value %>" <% if (customer?.preferred_language === value) { %>selected<% } %>><%= label %></option><% } %>
+      </select><div class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-4 align-self-end pb-2"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <% if (customer?.is_active !== false) { %>checked<% } %>> <label class="form-check-label" for="is_active">Active</label></div>
+  </div>
+  <fieldset class="mt-3 <%= customer?.account_classification === 'BUSINESS' ? '' : 'd-none' %>" id="business_details">
+    <legend class="h6">Business Details</legend>
+    <div class="row g-3">
+      <% for (const [name, label, type, limit] of [
+        ['business_name', 'Business Name', 'text', 150], ['contact_person', 'Contact Person (optional)', 'text', 100], ['contact_phone', 'Contact Phone (optional)', 'tel', 30],
+        ['registration_number', 'Registration Number (optional)', 'text', 60], ['business_address', 'Business Address (optional)', 'text', 300],
+      ]) { %>
+        <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+          <input class="form-control" id="<%= name %>" name="<%= name %>" type="<%= type %>" maxlength="<%= limit %>" value="<%= business?.[name] ?? '' %>"><div class="invalid-feedback"></div>
+        </div>
+      <% } %>
+    </div>
+  </fieldset>
+  <div class="mt-3"><label class="form-label" for="notes">Notes (optional)</label><textarea class="form-control" id="notes" name="notes" rows="2" maxlength="1000"><%= customer?.notes ?? '' %></textarea><div class="invalid-feedback"></div></div>
+  <div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/customer_list">Cancel</a><button type="submit" class="btn btn-origin">Save Customer</button></div>
+</form>
+<% if (can_view) { %>
+  <form id="customer_details_navigation" method="post" action="/customer_details" data-use-saved-id="true" hidden><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id"></form>
+<% } %>
+<%- include('../partials/layout_end') %>

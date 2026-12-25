@@ -91,6 +91,15 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
       }
       data.storage_types.push(type);
     }
+    data.customer_types = [];
+    for (const row of $form.find('.js_city_customer_type')) {
+      const type = {};
+      for (const input of row.querySelectorAll('[data-customer-type-field]')) {
+        type[input.dataset.customerTypeField] = input.value;
+        if (input.type === 'checkbox') type[input.dataset.customerTypeField] = input.checked;
+      }
+      data.customer_types.push(type);
+    }
     for (const group of $form.find('.js_inventory_reasons')) {
       const reasons = [];
       for (const row of group.querySelectorAll('.js_inventory_reason')) {
@@ -104,6 +113,8 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
       data[group.dataset.reasons] = reasons;
     }
   }
+
+  if ($form.hasClass('js_delivery_zone_form')) data.boundary = $form.data('boundary') ?? null;
 
   var $alert = $form.find('.form_alert').addClass('d-none').text('');
   $form.find('.is-invalid').removeClass('is-invalid');
@@ -135,8 +146,13 @@ $(document).on('click', '.js_post_action', function () {
   var $button = $(this);
   var data = { id: $button.data('id') };
   data[$button.data('field')] = String($button.data('value'));
+  Object.assign(data, $button.data('extra'));
+  const post_form = document.getElementById($button.data('post-redirect'));
   $.ajax({ url: $button.data('url'), method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' })
-    .done(function () { window.location.reload(); })
+    .done(function () {
+      if (post_form) post_form.requestSubmit(post_form.querySelector('[name="page"][aria-current="page"]') ?? undefined);
+      else window.location.reload();
+    })
     .fail(function (xhr) {
       var error = (xhr.responseJSON && xhr.responseJSON.error) || { message: 'Something went wrong. Please try again.' };
       $('#page_alert').removeClass('d-none alert-success').addClass('alert-danger').text(error.message);
@@ -184,25 +200,26 @@ $(function () {
   for (const form of document.querySelectorAll('form')) {
     const country = form.elements.namedItem('country_id');
     const region = form.elements.namedItem('region_id');
-    if (!country || !region || country.tagName !== 'SELECT' || region.tagName !== 'SELECT') continue;
+    const customer_type = form.elements.namedItem('customer_type_id');
+    if ((!country || !region || country.tagName !== 'SELECT' || region.tagName !== 'SELECT') && !customer_type) continue;
     const city = form.elements.namedItem('city_id');
     const warehouse = form.elements.namedItem('warehouse_id');
     $(form).on('change', '[name="country_id"], [name="region_id"], [name="city_id"]', function (event) {
       if (event.target === country && event.originalEvent) region.value = '';
-      for (const select of [region, city, warehouse]) {
+      for (const select of [region, city, warehouse, customer_type]) {
         if (select?.tagName !== 'SELECT') continue;
         for (const option of select.options) {
           if (!option.value) continue;
           const metadata = option.dataset;
           let visible = true;
-          if (select === region && country.value) visible = metadata.parentId === country.value;
+          if (select === region && country?.value) visible = metadata.parentId === country.value;
           if (select === city) {
-            if (country.value) visible = metadata.cityId === country.value;
-            if (region.value) visible = visible && metadata.parentId === region.value;
+            if (country?.value) visible = metadata.cityId === country.value;
+            if (region?.value) visible = visible && metadata.parentId === region.value;
           }
-          if (select === warehouse) {
-            if (country.value) visible = metadata.cityId === country.value;
-            if (region.value) visible = visible && metadata.regionId === region.value;
+          if (select === warehouse || select === customer_type) {
+            if (country?.value) visible = metadata.cityId === country.value;
+            if (region?.value) visible = visible && metadata.regionId === region.value;
             if (city?.value) visible = visible && metadata.parentId === city.value;
           }
           option.hidden = !visible;
@@ -211,8 +228,10 @@ $(function () {
         if (select.selectedOptions[0]?.disabled) select.value = '';
       }
       if (warehouse) $(warehouse).trigger('change');
+      if (customer_type) $(customer_type).trigger('change');
     });
-    $(country).trigger('change');
+    if (country) $(country).trigger('change');
+    else $(city).trigger('change');
   }
 
   const type = document.getElementById('admin_type');
@@ -360,6 +379,15 @@ $(document).on('click', '.js_remove_charge, .js_remove_storage_type', function (
   $(this).closest('tr').remove();
   if ($(this).hasClass('js_remove_storage_type')) return;
   $('#city_charges .js_empty_charges').toggleClass('d-none', $('#city_charges .js_city_charge').length > 0);
+});
+
+$(document).on('click', '.js_add_customer_type', function () {
+  $('#city_customer_types').append(document.getElementById('city_customer_type_template').content.cloneNode(true));
+  $('#city_customer_types [data-customer-type-field="name"]').last().trigger('focus');
+});
+
+$(document).on('click', '.js_remove_customer_type', function () {
+  $(this).closest('tr').remove();
 });
 
 $(document).on('click', '.js_add_inventory_reason, .js_remove_inventory_reason', function () {
@@ -875,4 +903,216 @@ $(function () {
       $child.trigger('change');
     }).trigger('change');
   }
+});
+
+$(document).on('change', '.js_customer_form [name="customer_type_id"]', function () {
+  const form = this.form;
+  const is_business = this.selectedOptions[0]?.dataset.classification === 'BUSINESS';
+  $('#business_details').toggleClass('d-none', !is_business);
+  form.elements.business_name.required = is_business;
+  let available = 0;
+  if (form.elements.city_id.value) available = Array.from(this.options).filter((option) => option.value && option.dataset.parentId === form.elements.city_id.value).length;
+  for (const option of this.options) {
+    if (option.value && !form.elements.city_id.value) option.hidden = option.disabled = true;
+  }
+  if (this.selectedOptions[0]?.disabled) this.value = '';
+  let help = '';
+  if (!form.elements.city_id.value) help = 'Choose a city to see its customer types.';
+  else if (!available) help = 'This city has no active customer types. Add them in Edit City.';
+  $(form).find('.js_customer_type_help').text(help);
+});
+
+$(document).on('change', '#is_free_delivery_enabled', function () {
+  $('#free_delivery_minimum_field').toggleClass('d-none', !this.checked).find('input').prop('required', this.checked);
+});
+
+$(function () {
+  const element = document.getElementById('origin_map');
+  if (!element || !window.L) return;
+  const mode = element.dataset.mode;
+  const $message = $('.js_map_message');
+  const $result = $('.js_location_result');
+  const latitude_input = document.getElementById('latitude');
+  const longitude_input = document.getElementById('longitude');
+  const $zone_form = $('.js_delivery_zone_form');
+  const city_select = $zone_form[0]?.elements.namedItem('city_id');
+  const css = getComputedStyle(document.documentElement);
+  const zone_color = css.getPropertyValue('--origin-green').trim();
+  const other_color = css.getPropertyValue('--origin-icon').trim();
+  const map = L.map(element, { scrollWheelZoom: false }).fitWorld();
+  L.tileLayer(element.dataset.tileUrl, {
+    attribution: element.dataset.tileAttribution, maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin',
+  }).addTo(map);
+  const other_zones = L.layerGroup().addTo(map);
+  const drawing = L.layerGroup().addTo(map);
+  let points = [];
+  let snap_points = [];
+  let pin;
+  let request_number = 0;
+
+  function show_other_zones(city_id, center_map) {
+    other_zones.clearLayers();
+    snap_points = [];
+    if (!city_id) return;
+    $.ajax({ url: '/get_city_delivery_zones', method: 'POST', contentType: 'application/json', data: JSON.stringify({ city_id }), dataType: 'json' })
+      .done(function (body) {
+        if (city_select && city_select.value !== city_id) return;
+        const bounds = L.latLngBounds([]);
+        for (const zone of body.data.zones) {
+          if (zone._id === element.dataset.zoneId) continue;
+          const corners = zone.boundary.coordinates[0].map((point) => L.latLng(point[1], point[0]));
+          const label = document.createElement('span');
+          label.textContent = zone.name;
+          L.polygon(corners, { color: other_color, weight: 2, dashArray: '4 4', interactive: mode !== 'draw' }).bindTooltip(label).addTo(other_zones);
+          snap_points.push(...corners);
+          bounds.extend(corners);
+        }
+        $('.js_zone_currency').text(body.data.currency);
+        if (!center_map) return;
+        if (body.data.center) map.setView([body.data.center[1], body.data.center[0]], 13);
+        else if (bounds.isValid()) map.fitBounds(bounds);
+        else $message.text('No map center is set for ' + body.data.name + '. Zoom to the city, or set its map center in Edit City.');
+      })
+      .fail(function () { $message.text('The city map could not be loaded. Try again.'); });
+  }
+
+  function draw_boundary() {
+    drawing.clearLayers();
+    const polygon = L.polygon(points, { color: zone_color, weight: 3, interactive: false }).addTo(drawing);
+    let boundary = null;
+    if (points.length >= 3) {
+      const ring = points.map((point) => [Number(point.lng.toFixed(6)), Number(point.lat.toFixed(6))]);
+      boundary = { type: 'Polygon', coordinates: [[...ring, ring[0]]] };
+    }
+    $zone_form.data('boundary', boundary);
+    $('.js_point_count').text(points.length + (points.length === 1 ? ' point' : ' points'));
+    if (mode !== 'draw') return;
+    for (const [index, point] of points.entries()) {
+      const marker = L.marker(point, { draggable: true, title: 'Point ' + (index + 1), icon: L.divIcon({ className: 'origin-map-point', iconSize: [14, 14] }) }).addTo(drawing);
+      marker.on('drag', function () {
+        points[index] = marker.getLatLng();
+        polygon.setLatLngs(points);
+      });
+      marker.on('dragend', function () {
+        points[index] = snapped(marker.getLatLng());
+        draw_boundary();
+      });
+      marker.on('click', function () {
+        points.splice(index, 1);
+        draw_boundary();
+      });
+    }
+  }
+
+  function snapped(point) {
+    const position = map.latLngToContainerPoint(point);
+    for (const corner of snap_points) {
+      if (map.latLngToContainerPoint(corner).distanceTo(position) <= 12) return corner;
+    }
+    return point.wrap();
+  }
+
+  function money(cents, currency) {
+    return Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
+  }
+
+  function place_pin(check) {
+    const latitude = Number(latitude_input.value);
+    const longitude = Number(longitude_input.value);
+    const valid = latitude_input.value.trim() && longitude_input.value.trim() && Math.abs(latitude) <= 90 && Math.abs(longitude) <= 180;
+    if (pin) pin.remove();
+    pin = null;
+    request_number += 1;
+    if (!valid) {
+      $result.text('Enter a valid latitude and longitude.').addClass('origin-status-bad').removeClass('origin-status-ok');
+      return;
+    }
+    pin = L.marker([latitude, longitude], { draggable: true, title: 'Location' }).addTo(map);
+    pin.on('dragend', function () { set_location(pin.getLatLng()); });
+    if (!map.getBounds().contains(pin.getLatLng())) map.setView(pin.getLatLng(), Math.max(13, map.getZoom()));
+    if (check) check_location();
+  }
+
+  function set_location(point) {
+    latitude_input.value = point.wrap().lat.toFixed(6);
+    longitude_input.value = point.wrap().lng.toFixed(6);
+    place_pin(true);
+  }
+
+  function check_location() {
+    const number = request_number;
+    const data = { city_id: element.dataset.cityId, latitude: latitude_input.value, longitude: longitude_input.value, subtotal: document.getElementById('subtotal')?.value ?? '' };
+    $result.text('Checking…').removeClass('origin-status-ok origin-status-bad');
+    $.ajax({ url: '/get_delivery_zone_by_location', method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' })
+      .done(function (body) {
+        if (number !== request_number) return;
+        const zone = body.data.delivery_zone;
+        const price = body.data.delivery_price;
+        let text = body.data.message;
+        if (zone) text = 'Delivery zone: ' + zone.name + ' (' + zone.unique_id + ')';
+        if (price && !price.is_minimum_met) text += '. Below the minimum order of ' + money(price.minimum_order_amount_cents, price.currency) + '.';
+        else if (price?.is_free_delivery) text += '. Free delivery.';
+        else if (price) text += '. Delivery fee ' + money(price.delivery_fee_cents, price.currency) + '.';
+        const accepted = Boolean(zone) && price?.is_minimum_met !== false;
+        $result.text(text).toggleClass('origin-status-ok', accepted).toggleClass('origin-status-bad', !accepted);
+      })
+      .fail(function (xhr) {
+        if (number !== request_number) return;
+        $result.text(xhr.responseJSON?.error?.message ?? 'The location could not be checked.').addClass('origin-status-bad');
+      });
+  }
+
+  if (element.dataset.boundary) {
+    points = JSON.parse(element.dataset.boundary).coordinates[0].slice(0, -1).map((point) => L.latLng(point[1], point[0]));
+    draw_boundary();
+    map.fitBounds(L.latLngBounds(points), { padding: [24, 24] });
+  }
+  if (mode === 'draw') {
+    $('#is_free_delivery_enabled').trigger('change');
+    $(city_select).on('change', function (event) {
+      if (event.originalEvent && points.length) {
+        points = [];
+        draw_boundary();
+      }
+      $message.text(this.value ? 'Click the map to add boundary points.' : 'Choose a city, then click the map to add boundary points.');
+      show_other_zones(this.value, !points.length);
+    }).trigger('change');
+    map.on('click', function (event) {
+      points.push(snapped(event.latlng));
+      draw_boundary();
+    });
+    $('.js_add_point').on('click', function () {
+      const latitude = $('#point_latitude').val().trim();
+      const longitude = $('#point_longitude').val().trim();
+      if (!latitude || !longitude || !(Math.abs(latitude) <= 90) || !(Math.abs(longitude) <= 180)) {
+        $message.text('Enter a valid point latitude and longitude.');
+        return;
+      }
+      points.push(L.latLng(Number(latitude), Number(longitude)));
+      draw_boundary();
+      map.fitBounds(L.latLngBounds(points), { padding: [24, 24], maxZoom: 14 });
+      $('#point_latitude, #point_longitude').val('');
+      $('#point_latitude').trigger('focus');
+    });
+    $('.js_undo_point').on('click', function () {
+      points.pop();
+      draw_boundary();
+    });
+    $('.js_clear_points').on('click', function () {
+      points = [];
+      draw_boundary();
+    });
+    return;
+  }
+  const has_location = Boolean(latitude_input.value);
+  show_other_zones(element.dataset.cityId, !has_location && !points.length);
+  if (has_location) place_pin(true);
+  map.on('click', function (event) { set_location(event.latlng); });
+  $(latitude_input).add(longitude_input).on('change', function () {
+    if (latitude_input.value.trim() && longitude_input.value.trim()) place_pin(mode === 'pin');
+  });
+  $('.js_location_check').on('submit', function (event) {
+    event.preventDefault();
+    place_pin(true);
+  });
 });

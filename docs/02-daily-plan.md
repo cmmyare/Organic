@@ -58,6 +58,8 @@ Days 03–04 slipped (founder availability). From **Dec 08** the calendar is acc
 | Dec 13, 2026 | 08.1 Country, region and regional administration | Establish geography, isolate regional data, and approve the existing administrator bootstrap and city mappings before activating the upgraded deployment. Day 09 Inventory Operations follows review. |
 | Dec 14, 2026 | 09 Regional inventory operations | Add city inventory settings, adjustments, wastage, quality inspections, same-warehouse transfers, expiry monitoring, FEFO selection and movement history. |
 
+**Day 10 (Customers, addresses and delivery zones):** originally planned for 2026-12-15 and restarted on 2026-12-25. The original Dec 15 local work is unavailable, so the module was rebuilt on 2026-12-25.
+
 ## Milestones
 
 - **Nov 29** secure admin framework, dynamic roles and menus.

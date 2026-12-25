@@ -1,0 +1,32 @@
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
+  <thead><tr><th>Address ID</th><th>Address</th><th>Contact</th><th>Location</th><th>Delivery Zone</th><th>Default</th><th>Status</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!addresses.length) { %><tr><td colspan="8" class="text-center text-secondary py-4">No delivery addresses yet.</td></tr><% } %>
+    <% for (const row of addresses) { %>
+      <tr>
+        <td class="text-nowrap"><strong><%= row.unique_id %></strong></td>
+        <td><%= row.address_name %><div class="small text-secondary"><%= row.address %><% if (row.landmark) { %> · <%= row.landmark %><% } %></div>
+          <% if (row.delivery_instructions) { %><div class="small text-secondary"><%= row.delivery_instructions %></div><% } %></td>
+        <td><%= row.contact_name || '—' %><% if (row.contact_phone) { %><div class="small text-secondary"><%= row.contact_phone %></div><% } %></td>
+        <td class="text-nowrap small"><%= row.location.coordinates[1] %>, <%= row.location.coordinates[0] %></td>
+        <td><% if (row.delivery_zone_id) { %><%= row.delivery_zone_id.name %><div class="small text-secondary"><%= row.delivery_zone_id.unique_id %></div>
+          <% } else { %><span class="origin-status-bad">Outside coverage</span><div class="small text-secondary"><%= outside_coverage %></div><% } %></td>
+        <td><%= row.is_default ? 'Yes' : 'No' %></td>
+        <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
+        <td><% if (admin.type === 0 || allowed_urls.has('/edit_customer_address')) { %>
+          <% const owner = JSON.stringify({ customer_id: String(customer._id) }); %>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <li><form method="post" action="/edit_customer_address" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= row._id %>"><input type="hidden" name="customer_id" value="<%= customer._id %>">
+                <button type="submit" class="dropdown-item">Edit</button></form></li>
+              <% if (row.is_active && !row.is_default) { %><li><button type="button" class="dropdown-item js_post_action" data-url="/set_default_customer_address" data-id="<%= row._id %>" data-field="is_default" data-value="true" data-extra="<%= owner %>" data-post-redirect="address_reload">Set as Default</button></li><% } %>
+              <li><button type="button" class="dropdown-item js_post_action" data-url="/update_customer_address_status" data-id="<%= row._id %>" data-field="is_active" data-value="<%= !row.is_active %>" data-extra="<%= owner %>" data-post-redirect="address_reload"><%= row.is_active ? 'Deactivate' : 'Activate' %></button></li>
+            </ul>
+          </div>
+        <% } else { %>—<% } %></td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<form id="address_reload" method="post" action="<%= current_path %>" hidden><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= customer._id %>"></form>

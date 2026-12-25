@@ -1,0 +1,14 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<div class="origin-form-header"><h1><%= title %></h1>
+  <div class="d-flex gap-2">
+    <% if (can('/customer_details')) { %><form method="post" action="/customer_details" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= customer._id %>"><button type="submit" class="btn btn-sm btn-outline-secondary">Customer Details</button></form><% } %>
+    <a class="btn btn-sm btn-outline-secondary" href="/customer_list">Back to list</a>
+  </div>
+</div>
+<% if (can('/add_customer_address')) { %>
+  <form method="post" action="/add_customer_address" class="origin-page-actions"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="customer_id" value="<%= customer._id %>"><button type="submit" class="btn btn-origin">Add Address</button></form>
+<% } %>
+<div id="page_alert" class="alert d-none" role="alert"></div>
+<%- include('address_table') %>
+<%- include('../partials/layout_end') %>

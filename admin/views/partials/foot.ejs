@@ -3,6 +3,9 @@
 <% if (typeof use_select2 !== 'undefined' && use_select2) { %>
   <script src="/vendor/select2/js/select2.min.js"></script>
 <% } %>
+<% if (typeof use_map !== 'undefined' && use_map) { %>
+  <script src="/vendor/leaflet/leaflet.js"></script>
+<% } %>
 <script src="/public/js/admin.js"></script>
 </body>
 </html>

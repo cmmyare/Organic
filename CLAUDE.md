@@ -40,6 +40,20 @@ required. Develop progressively according to the approved daily work plan.**
   into an update).
 - No unnecessary comments; keep only non-obvious security, financial or concurrency notes.
 
+## Delivery standard — menu commands and testing prerequisites (founder, permanent, 2026-12-25)
+
+Applies to every task, even when no menus change. Menus and permissions are database-driven, so the founder must be able to set up and test without guessing fields or IDs.
+
+1. Inspect the menu schema, route guards, parent/child conventions, hidden menus and the menu seed first.
+2. Give the exact runnable command that registers every required menu (`npm run seed:menus`). It must be idempotent, reuse matching records, and never duplicate menus, overwrite grants or change unrelated menus.
+3. List the visible and hidden menus, their real URLs and HTTP methods, how to resolve their IDs by URL, and the permission behind every protected route and AJAX action. Name any reused parent or route.
+4. Explain how to grant the menus to a test Type 1 admin, with read-only and edit-enabled accounts. Type 0 needs no menu assignment. Never expand a real admin's privileges.
+5. Give the commands that create or locate all master data and fixtures. Create business settings through the admin form when that form is under test, with the menu path, field values and expected IDs.
+6. Name the target database and environment, and how to verify the records. Scripts fail closed outside an explicitly selected development or test database. No production credentials, blanket deletes, duplicates on rerun, hardcoded ObjectIds or bypassed validation. Never seed at server startup. Keep existing test records.
+7. Give a copy/paste manual test sequence: prerequisites, startup commands, clicks and routes, sample values, expected results, database checks, and actual test and lint results. If no menus or master data are needed, say so.
+
+Run the safe commands and verify the records in the authorized demo database before finishing. The final response has separate **Run these commands before testing** and **Manual test data and steps** sections, with commands in PowerShell blocks.
+
 ## Stack and conventions
 
 - Node.js ≥ 22, Express 5, JavaScript ES modules (`"type": "module"`), MongoDB Atlas via Mongoose, Redis (`redis`
@@ -93,6 +107,15 @@ required. Develop progressively according to the approved daily work plan.**
 - Inventory Settings live in Edit City. Adjustment and wastage reasons start empty, retain their IDs, and can be disabled when they have been used. Inventory actions use the batch's region and verified location. Sub Admins need each list, action, or detail grant separately.
 - Confirmed adjustments, wastage, quality inspections and same-warehouse transfers write immutable operation history, batch changes, movements, and audit events in one transaction. Validate the batch revision and use a per-batch idempotency key. Keep count quantities whole, store weight in whole grams, and keep all costs in cents. Positive adjustments require a stated total added value and valuation basis. Allocate removals, transfers and quality releases from remaining cost proportionally with half-up rounding. The final removal allocates the entire remaining cost.
 - Disposed stock leaves physical stock. Inspection rejections stay held until disposed of through Wastage. Quality releases and partial transfers link destination segments to their source batch and preserve purchase and receiving references. Whole-batch transfers keep the batch ID. Expiry is derived from the city time zone and begins at midnight after the expiry date. FEFO uses accepted, eligible unreserved stock and includes undated stock only when `allow_no_expiry` is enabled for the product.
+- Customer types are embedded in each city (`customer_types`: name, PERSONAL or BUSINESS classification, active) and start empty. Customers reference the type's ObjectId and copy its classification on the server. A used type can be disabled or renamed, but not removed or reclassified. Inactive types are not offered for new customers.
+- Customers use `CUS-N`. `normalized_phone` (E.164) is unique across all countries and regions. The country's `phone_code` completes local numbers. A phone conflict returns a generic message that reveals nothing about the other customer. Admin registration never verifies a phone, and changing the phone clears verification. Business customers require a business name. Registration creates no credit, contract or special price.
+- A customer cannot move to another region through the admin form, and cannot change city once they have addresses. Cross-region reassignment needs a future approved workflow.
+- Addresses (`ADR-N`) take their country, region and city from the customer. Address actions check both the address ID and its `customer_id`. A customer with active addresses has exactly one default, protected by a partial unique index and a write to the customer in the same transaction. Deactivating the default promotes the oldest active address.
+- GeoJSON order is always `[longitude, latitude]`. Forms show latitude first. Delivery zones (`DLZ-N`) are single-ring polygons. Active zones in a city may share edges but cannot overlap. A location on a shared edge belongs to the zone created first.
+- `shared/services/delivery.js` is the only source for zone detection and delivery fees. The server ignores or rejects submitted zones and never trusts client coverage results. Zone changes re-detect the city's addresses in the same transaction. Addresses outside coverage are kept, with `delivery_zone_id: null`.
+- Delivery prices belong to the zone, in integer cents and the city's currency. The minimum order is checked first. The free threshold applies only when enabled and is never below the minimum order. Future orders must snapshot the address, zone and fee.
+- Customer activity logs mask phones and record which personal fields changed, never names, addresses or coordinates.
+- Maps use Leaflet from `/vendor/leaflet` with `MAP_TILE_URL` and `MAP_ATTRIBUTION`. Pages opt in with `use_map: true`. Map centers come from Edit City.
 - New filenames, DB fields and JS functions use `snake_case`.
 - Money in integer cents; quantities in integer base units (grams or pieces). Never floats for money.
 - UTC timestamps; business schedules in `APP_TIMEZONE` (Africa/Mogadishu).
@@ -131,6 +154,7 @@ required. Develop progressively according to the approved daily work plan.**
 - `shared/utils/` — health router, request ID, server start/shutdown, `business_time.js` (business-zone date/time
   input ⇄ UTC). `shared/constants/brand.js` — brand tokens.
 - `tests/unit`, `tests/integration` — `node:test` + supertest.
+- `admin/controllers/customer_controller.js` and `delivery_zone_controller.js` hold Day 10, with models `customer.js`, `customer_address.js` and `delivery_zone.js`, plus `shared/utils/phone.js` and `shared/utils/geo.js`.
 - Never import one server's `index.js` from another; share code through `shared/`.
 
 ## Commands
@@ -139,6 +163,7 @@ required. Develop progressively according to the approved daily work plan.**
 - `npm run seed:admin -- --email <email> --name "<name>"` (password from `ADMIN_SEED_PASSWORD`)
 - `npm run seed:menus` (idempotent: inserts missing initial menus only)
 - `npm run seed:master_data` (idempotent: Mogadishu, Fruits, Vegetables, PCS, KG and business indexes)
+- `npm run seed:demo -- --database <name>` creates fictional demo records through the running admin server. It needs `NODE_ENV=development` and the exact database name. Use `--stage setup|purchases|receipts|customers` for one part and `--verify` to list the records. The generated password is in the ignored `.env.demo`.
 - `npm run storage:migrate` previews conversion of saved city storage types and legacy zone references to ObjectIds. `--codes` previews the separate legacy renumbering.
 - `npm run city:backfill` reports legacy warehouse and price records and old global price indexes. See the README for rollout flags.
 - `npm run regions:migrate` reports geography and relationships. Existing global bootstrap and city-to-region assignments require an approved manifest and an explicit apply. See the README for the rollout order.
