@@ -35,7 +35,7 @@
       <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= movement._id %>">
       <button class="btn btn-link p-0" type="submit"><%= movement.unique_id %></button>
     </form><% } else { %><%= movement.unique_id %><% } %></td><td><%= movement_types[movement.movement_type] %></td>
-      <td><%= format_inventory_qty(movement.quantity_base, batch.selling_conversion_factor, batch.selling_unit_code) %></td><td><%= format_date(movement.created_at) %></td></tr><% } %></tbody>
+      <td><%= format_inventory_qty(movement.quantity_base, batch.selling_conversion_factor, batch.selling_unit_code) %><% if (movement.reserved_after_base !== undefined) { %><div class="small text-secondary">Physical stock unchanged</div><% } %></td><td><%= format_date(movement.created_at) %></td></tr><% } %></tbody>
   </table></div>
 </section>
 <% if (inspections.length) { %>

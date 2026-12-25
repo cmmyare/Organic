@@ -356,6 +356,8 @@ body { background: var(--origin-page-bg); color: var(--origin-text); }
 #city_charges .form-select { min-width: 6rem; }
 .origin-purchase-items th { white-space: normal; }
 .origin-purchase-items td:nth-child(2) { min-width: 11rem; }
+.origin-order-items td:first-child { min-width: 14rem; }
+.origin-order-items .js_item_quantity { min-width: 6rem; }
 .origin-purchase-items .js_purchase_unit { min-width: 6.5rem; }
 .origin-purchase-items .input-group { min-width: 6.5rem; }
 .origin-purchase-items .input-group > .form-control { min-width: 3.25rem; }
@@ -378,6 +380,14 @@ body { background: var(--origin-page-bg); color: var(--origin-text); }
   border-color: var(--origin-border);
   border-radius: var(--bs-border-radius-sm);
 }
+.select2-container--default .origin-order-customer {
+  height: calc(1.5em + .75rem + 2px);
+  padding: .25rem 0;
+  background-color: var(--origin-surface);
+  border-color: var(--origin-border);
+  border-radius: var(--bs-border-radius);
+}
+.select2-container--default .origin-order-customer .select2-selection__rendered,
 .select2-container--default .origin-purchase-product .select2-selection__rendered,
 .select2-container--default .origin-record-dropdown .select2-search__field { color: var(--origin-text); }
 .select2-container--default .origin-record-dropdown .select2-search__field {

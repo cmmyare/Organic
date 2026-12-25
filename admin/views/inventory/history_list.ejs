@@ -36,6 +36,7 @@
         <td class="text-nowrap"><% if (row.operation_type === 2) { %>
           <%= format_inventory_qty(row.approved_quantity_base, row.selling_conversion_factor, row.selling_unit_code) %> approved<br>
           <%= format_inventory_qty(row.rejected_quantity_base, row.selling_conversion_factor, row.selling_unit_code) %> rejected
+        <% } else if (row.reserved_after_base !== undefined) { %><%= format_inventory_qty(row.quantity_base, row.selling_conversion_factor, row.selling_unit_code) %><div class="small text-secondary">Physical stock unchanged</div>
         <% } else { %><%= format_inventory_qty(qty, row.selling_conversion_factor, row.selling_unit_code) %><% } %></td>
         <td class="text-nowrap"><%= format_money(cost, row.currency ?? row.batch?.currency) %></td><td class="text-nowrap"><%= format_date(row.created_at) %></td>
         <td><% if (can(details_url)) { %>

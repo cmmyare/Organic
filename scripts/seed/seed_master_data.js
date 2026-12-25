@@ -16,6 +16,7 @@ import { StockMovement } from '../../shared/models/stock_movement.js';
 import { InventoryOperation } from '../../shared/models/inventory_operation.js';
 import { Customer } from '../../shared/models/customer.js';
 import { CustomerAddress } from '../../shared/models/customer_address.js';
+import { CustomerOrder } from '../../shared/models/customer_order.js';
 import { DeliveryZone } from '../../shared/models/delivery_zone.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
 import { name_collation } from '../../shared/constants/name_collation.js';
@@ -37,7 +38,7 @@ async function create_master_indexes() {
   if (await InventoryBatch.collection.indexExists(old_batch_index)) {
     await InventoryBatch.collection.dropIndex(old_batch_index);
   }
-  await Promise.all([Country.createIndexes(), Region.createIndexes(), Customer.createIndexes(), CustomerAddress.createIndexes(), DeliveryZone.createIndexes()]);
+  await Promise.all([Country.createIndexes(), Region.createIndexes(), Customer.createIndexes(), CustomerAddress.createIndexes(), DeliveryZone.createIndexes(), CustomerOrder.createIndexes()]);
 }
 
 export async function seed_master_data() {

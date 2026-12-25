@@ -23,6 +23,7 @@ import stock_receipt_routes from './routes/stock_receipt.js';
 import inventory_routes from './routes/inventory.js';
 import geography_routes from './routes/geography.js';
 import customer_routes from './routes/customer.js';
+import customer_order_routes from './routes/customer_order.js';
 import delivery_zone_routes from './routes/delivery_zone.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
@@ -128,6 +129,7 @@ export function create_admin_app({
   geography_routes(app);
   customer_routes(app);
   delivery_zone_routes(app);
+  customer_order_routes(app);
 
   app.use((req, res) => {
     res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'The page you requested does not exist.' });

@@ -1,0 +1,16 @@
+<div class="modal fade" id="order_cancel_modal" tabindex="-1" aria-labelledby="order_cancel_title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <form class="modal-content js_ajax_form" data-url="/cancel_customer_order" data-post-redirect="<%= post_redirect %>">
+      <div class="modal-header"><h2 class="modal-title fs-5" id="order_cancel_title">Cancel Customer Order</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div>
+      <div class="modal-body">
+        <div class="form_alert alert alert-danger d-none" role="alert"></div>
+        <p><strong class="js_cancel_order_number"></strong> will be cancelled and any reserved stock will be released. This cannot be undone.</p>
+        <input type="hidden" name="id"><input type="hidden" name="revision" data-number="true">
+        <input type="hidden" name="idempotency_key" value="<%= idempotency_key %>">
+        <label for="order_cancel_reason" class="form-label">Cancellation reason</label>
+        <textarea id="order_cancel_reason" class="form-control" name="reason" required minlength="3" maxlength="500" rows="3"></textarea>
+      </div>
+      <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Keep Order</button><button class="btn btn-danger" type="submit">Cancel Order</button></div>
+    </form>
+  </div>
+</div>

@@ -60,6 +60,8 @@ Days 03–04 slipped (founder availability). From **Dec 08** the calendar is acc
 
 **Day 10 (Customers, addresses and delivery zones):** originally planned for 2026-12-15 and restarted on 2026-12-25. The original Dec 15 local work is unavailable, so the module was rebuilt on 2026-12-25.
 
+**Day 11 (Customer orders and stock reservations):** implemented on 2026-12-25. Admin one-time orders, FEFO reservations and cancellation. Day 12 Fulfillment depends on this and needs founder approval.
+
 ## Milestones
 
 - **Nov 29** secure admin framework, dynamic roles and menus.

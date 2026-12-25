@@ -114,6 +114,11 @@ Run the safe commands and verify the records in the authorized demo database bef
 - GeoJSON order is always `[longitude, latitude]`. Forms show latitude first. Delivery zones (`DLZ-N`) are single-ring polygons. Active zones in a city may share edges but cannot overlap. A location on a shared edge belongs to the zone created first.
 - `shared/services/delivery.js` is the only source for zone detection and delivery fees. The server ignores or rejects submitted zones and never trusts client coverage results. Zone changes re-detect the city's addresses in the same transaction. Addresses outside coverage are kept, with `delivery_zone_id: null`.
 - Delivery prices belong to the zone, in integer cents and the city's currency. The minimum order is checked first. The free threshold applies only when enabled and is never below the minimum order. Future orders must snapshot the address, zone and fee.
+- Customer orders (`ORD-N`, `customer_orders`) are ONE_TIME orders created by admins. Statuses are 0 Draft, 1 Confirmed and 2 Cancelled. Drafts reserve nothing. Confirmed orders cannot be edited, and orders are never deleted. Prices are the current RETAIL city prices.
+- `shared/services/customer_order.js` is the only source for order quotes, reservations and releases. The quote hash covers the customer, address, zone, warehouse, items, prices, fee and total. Confirmation rebuilds the quote in its transaction, and a different hash returns `QUOTE_CHANGED` for review.
+- Confirmation reserves every line from one warehouse in FEFO order, or nothing. It changes `reserved_quantity_base` and `revision`, never physical stock or cost, and writes to every record the quote used so concurrent changes conflict. Cancellation releases exactly the saved allocations and keeps them as history. Release works for held or expired batches without making them saleable.
+- `stock_movements` is the only stock ledger. Types 8 Reserve and 9 Release Reservation use `reference_type: 'customer_order'` and record the reserved quantity before and after. For each batch, `reserved_quantity_base` equals the allocations of confirmed orders and the ledger total.
+- Draft, confirm and cancel store an idempotency key. The same key and content returns the first result. A different content returns `KEY_REUSED`.
 - Customer activity logs mask phones and record which personal fields changed, never names, addresses or coordinates.
 - Maps use Leaflet from `/vendor/leaflet` with `MAP_TILE_URL` and `MAP_ATTRIBUTION`. Pages opt in with `use_map: true`. Map centers come from Edit City.
 - New filenames, DB fields and JS functions use `snake_case`.
@@ -155,6 +160,7 @@ Run the safe commands and verify the records in the authorized demo database bef
   input ⇄ UTC). `shared/constants/brand.js` — brand tokens.
 - `tests/unit`, `tests/integration` — `node:test` + supertest.
 - `admin/controllers/customer_controller.js` and `delivery_zone_controller.js` hold Day 10, with models `customer.js`, `customer_address.js` and `delivery_zone.js`, plus `shared/utils/phone.js` and `shared/utils/geo.js`.
+- `admin/controllers/customer_order_controller.js` holds Day 11, with `shared/models/customer_order.js`, `shared/services/customer_order.js` and `views/customer_order/`.
 - Never import one server's `index.js` from another; share code through `shared/`.
 
 ## Commands
@@ -163,7 +169,7 @@ Run the safe commands and verify the records in the authorized demo database bef
 - `npm run seed:admin -- --email <email> --name "<name>"` (password from `ADMIN_SEED_PASSWORD`)
 - `npm run seed:menus` (idempotent: inserts missing initial menus only)
 - `npm run seed:master_data` (idempotent: Mogadishu, Fruits, Vegetables, PCS, KG and business indexes)
-- `npm run seed:demo -- --database <name>` creates fictional demo records through the running admin server. It needs `NODE_ENV=development` and the exact database name. Use `--stage setup|purchases|receipts|customers` for one part and `--verify` to list the records. The generated password is in the ignored `.env.demo`.
+- `npm run seed:demo -- --database <name>` creates fictional demo records through the running admin server. It needs `NODE_ENV=development` and the exact database name. Use `--stage setup|purchases|receipts|customers|orders` for one part and `--verify` to list the records. The generated password is in the ignored `.env.demo`.
 - `npm run storage:migrate` previews conversion of saved city storage types and legacy zone references to ObjectIds. `--codes` previews the separate legacy renumbering.
 - `npm run city:backfill` reports legacy warehouse and price records and old global price indexes. See the README for rollout flags.
 - `npm run regions:migrate` reports geography and relationships. Existing global bootstrap and city-to-region assignments require an approved manifest and an explicit apply. See the README for the rollout order.

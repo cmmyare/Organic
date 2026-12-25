@@ -3,7 +3,7 @@ import { ProductPrice } from '../models/product_price.js';
 
 export const price_types = ['RETAIL', 'WHOLESALE'];
 
-export async function get_current_prices(product_ids, at = new Date(), city_id = undefined) {
+export async function get_current_prices(product_ids, at = new Date(), city_id = undefined, session = null) {
   if (!product_ids.length) return {};
   if (city_id === undefined) city_id = (await City.findOne({ is_active: true }).sort({ name_en: 1, _id: 1 }).select('_id').lean())?._id;
   if (!city_id) return {};
@@ -11,7 +11,7 @@ export async function get_current_prices(product_ids, at = new Date(), city_id =
     product_id: { $in: product_ids }, city_id,
     effective_from: { $lte: at },
     $or: [{ effective_to: null }, { effective_to: { $gt: at } }],
-  }).select('product_id price_type amount_cents currency effective_from').lean();
+  }).select('product_id price_type amount_cents currency effective_from').session(session).lean();
 
   const prices = {};
   for (const row of rows) {

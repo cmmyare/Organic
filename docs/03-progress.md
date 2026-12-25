@@ -12,9 +12,33 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 | 2026-12-09 | 05 Products (completed) + 06 Pricing + coding/filter standards | IN REVIEW | 84/84 tests (twice); lint clean; not committed | Founder review → `seed:menus`, `seed:master_data` on dev DB → commit. Image upload BLOCKED (no S3 credentials) |
 
 | 2026-12-10 | 07 Cities, city pricing, suppliers and purchase orders | IN REVIEW | 94/94 tests on an isolated MongoDB replica set, lint clean | Existing database rollout pending. |
-| 2026-12-25 | 10 Customers, addresses and delivery zones | IN REVIEW | 143/143 tests on an isolated MongoDB replica set, lint clean, demo data verified; not committed | Founder review, then commit. Old price index rollout pending. |
+| 2026-12-25 | 10 Customers, addresses and delivery zones | IN REVIEW | 143/143 tests on an isolated MongoDB replica set, lint clean, demo data verified; e7148eb | Old price index rollout pending. |
+| 2026-12-25 | 11 Customer orders and stock reservations | IN REVIEW | 157/157 tests on isolated MongoDB databases, lint clean, 23/23 live checks, demo data verified; not committed | Founder review, then commit. Day 12 Fulfillment needs approval. |
 
 ---
+
+## 2026-12-25 · Day 11 customer orders and stock reservations · IN REVIEW
+
+Built on commit `e7148eb`. Baseline before the work: 143/143 tests, lint clean. The changes are uncommitted.
+
+### Built
+
+- Order list, add/edit form, details, final-quote confirmation and cancellation. 7 menus (Orders parent and 6 pages or grants).
+- Model `customer_orders` with embedded items and batch allocations. Unique `unique_id` and `created_by + draft_key`. Indexes by region, city, warehouse, customer, status and date.
+- `shared/services/customer_order.js`: quote, FEFO reservation and release. `stock_movements` gained types 8 Reserve and 9 Release Reservation with the reserved quantity before and after.
+- `select_fefo_batches` accepts several products, and `get_current_prices` accepts a session.
+- Movement and batch pages show reservations without a physical change. Demo stage `orders` in `seed_demo.js`, and reconciliation in `--verify`.
+
+### Results
+
+- `tests/integration/customer_orders.test.js`: 14 tests cover O01–O18, including races and forced rollbacks. O19: 157/157 tests, lint clean.
+- Live HTTP checks on `organic`: 23/23. Chrome: create, stale quote, confirm, cancel, edit, dark and mobile views.
+- Demo: ORD-1 and ORD-5 drafts, ORD-2 and ORD-3 confirmed, ORD-4, ORD-6 and ORD-7 cancelled. Reserved stock matches the orders and the ledger.
+
+### Open
+
+- A quote takes about 2.5 seconds on the remote Atlas database (about 0.18 seconds per query).
+- The old global price indexes in `organic` still prevent pricing one product in two cities. The Day 11 demo uses separate products per city.
 
 ## 2026-12-25 · Day 10 customers, addresses and delivery zones · IN REVIEW
 

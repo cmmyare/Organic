@@ -245,6 +245,48 @@ The demo accounts are `demo.global@origin.test`, `demo.south@origin.test`, `demo
 5. Delivery Zones → Zone A → View Coverage: at 2.04, 45.31, an order of $3 is below the minimum, $12 costs $1.00, and $20 or $25 is free.
 6. Sign in as `demo.south` and check that Gaalkacyo records are missing. Sign in as `demo.south.readonly` and check that add, edit and status actions are missing.
 
+## Day 11 customer orders and stock reservations
+
+Run from the repository root, with `MONGO_URI` set to the intended development database. Every command is safe to repeat.
+
+```powershell
+npm run seed:menus
+npm run seed:master_data -- --indexes-only
+```
+
+| Page or grant (Orders menu) | Method | Actions covered by the grant |
+|---|---|---|
+| `/customer_order_list` (visible) | GET, POST | List and filters only |
+| `/customer_order_details` (hidden) | POST | Read only |
+| `/add_customer_order` (hidden) | GET | `/save_customer_order_draft` and the form lookups |
+| `/edit_customer_order` (hidden) | POST | `/update_customer_order_draft` and the form lookups |
+| `/confirm_customer_order` (hidden) | POST | Final quote page and confirmation |
+| `/cancel_customer_order` (hidden) | POST | Cancellation |
+
+The form lookups are `/get_order_customers`, `/get_order_customer_options`, `/get_order_products` and `/get_customer_order_quote`. Batch details on an order also need `/inventory_batch_list` or `/inventory_batch_details`. Type 0 admins need no assignment. For a Type 1 admin, open Settings → Admins → Edit and select the menus. Seeing the list never allows creating, confirming or cancelling.
+
+An order needs an active customer with a covered address, an active warehouse in that city, a current retail price and accepted, unexpired stock.
+
+### Demo data
+
+Start the admin server, then run these in a second terminal.
+
+```powershell
+npm run seed:demo -- --database organic --stage customers
+npm run seed:demo -- --database organic --stage orders
+npm run seed:demo -- --database organic --verify
+```
+
+The orders stage receives stock through real purchases and receipts, then creates five orders through the real workflow: two drafts, two confirmed and one cancelled. `--verify` compares the reserved stock of every batch with confirmed orders and the movement ledger.
+
+### Manual verification
+
+1. Add Customer Order: choose Amina Demo, the ORIGIN DEMO D11 Warehouse, 4 mango and 3.5 KG potato. The total is $5.50 + $1.00 = $6.50. Save Draft reserves nothing.
+2. Confirm Order shows the final quote. Accept it, then open the batch: Reserved increases and On hand does not change.
+3. Before accepting another quote, change the product's price in a second tab. The page asks for the updated total.
+4. Cancel the order with a reason. The same batches are released, and Stock Movements shows Reserve and Release Reservation.
+5. Sign in as `demo.south.readonly` and check that only View Details is offered.
+
 ## Run
 
 Nodemon restarts the admin when admin or shared files change. It restarts the API when app or shared files change. Start the two development processes with the commands below.

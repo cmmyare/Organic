@@ -1,0 +1,61 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); const list_url = can('/customer_order_list') ? '/customer_order_list' : '/dashboard'; %>
+<div class="origin-form-header"><h1><%= title %></h1></div>
+<form id="order_form" data-url="<%= order ? '/update_customer_order_draft' : '/save_customer_order_draft' %>" data-id="<%= order?._id ?? '' %>" data-revision="<%= order?.revision ?? '' %>"
+  data-key="<%= idempotency_key %>" data-list-url="<%= list_url %>" data-max-items="<%= max_order_items %>">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <section class="origin-panel mb-3">
+    <div class="row g-3">
+      <div class="col-md-6"><label class="form-label" for="order_customer">Customer</label>
+        <select class="form-select" id="order_customer" name="customer_id" required>
+          <% if (order) { %><option value="<%= order.customer_id %>" selected><%= order.customer_snapshot.unique_id %> · <%= order.customer_snapshot.name %> · <%= order.customer_snapshot.phone %></option><% } %>
+        </select>
+        <div class="form-text" id="order_customer_info">Search by customer ID, name or phone.</div>
+      </div>
+      <div class="col-md-6"><label class="form-label" for="order_address">Delivery address</label>
+        <select class="form-select" id="order_address" name="customer_address_id" data-saved-id="<%= order?.customer_address_id ?? '' %>" disabled><option value="">Choose a customer first</option></select>
+        <div class="form-text" id="order_zone_info"></div>
+      </div>
+      <div class="col-md-6"><label class="form-label" for="order_warehouse">Warehouse</label>
+        <select class="form-select" id="order_warehouse" name="warehouse_id" data-saved-id="<%= order?.warehouse_id ?? '' %>" disabled><option value="">Choose a customer first</option></select>
+      </div>
+      <div class="col-md-6"><label class="form-label" for="order_notes">Notes</label>
+        <textarea class="form-control" id="order_notes" name="notes" rows="1" maxlength="1000"><%= order?.notes ?? '' %></textarea>
+      </div>
+    </div>
+  </section>
+  <section class="origin-panel mb-3">
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+      <h2 class="h5 mb-0">Order Items</h2><button type="button" class="btn btn-origin btn-sm js_add_order_item" disabled>+ Add Item</button>
+    </div>
+    <div class="table-responsive"><table class="table table-sm origin-table origin-order-items align-middle">
+      <thead><tr><th scope="col">Product</th><th scope="col">Selling Unit</th><th scope="col">Available Stock</th><th scope="col">Quantity</th><th scope="col">Unit Price</th><th scope="col">Line Total</th><th scope="col">Action</th></tr></thead>
+      <tbody id="order_items"><% for (const item of order?.items ?? []) { %><%- include('item_row', { item }) %><% } %></tbody>
+    </table></div>
+    <p class="text-secondary text-center mb-0" id="order_items_empty">Choose a customer and warehouse, then add products.</p>
+    <template id="order_item_template"><%- include('item_row', { item: null }) %></template>
+  </section>
+  <div class="row g-3">
+    <div class="col-lg-8"><section class="origin-panel h-100">
+      <h2 class="h5">Before Confirming</h2>
+      <ul class="mb-0" id="order_issues" aria-live="polite"><li>Choose a customer to start.</li></ul>
+    </section></div>
+    <div class="col-lg-4"><section class="origin-panel h-100">
+      <h2 class="h5">Order Summary</h2>
+      <dl class="row mb-0">
+        <dt class="col-7">Subtotal</dt><dd class="col-5 text-end" id="order_subtotal">—</dd>
+        <dt class="col-7">Delivery fee</dt><dd class="col-5 text-end" id="order_delivery_fee">—</dd>
+        <dt class="col-7 border-top pt-2">Total</dt><dd class="col-5 text-end border-top pt-2 fw-semibold origin-status-ok" id="order_total">—</dd>
+      </dl>
+    </section></div>
+  </div>
+  <div class="origin-form-footer">
+    <a class="btn btn-outline-secondary" href="<%= list_url %>">Back</a>
+    <button type="submit" class="btn btn-origin" value="draft" disabled>Save Draft</button>
+    <% if (can('/confirm_customer_order')) { %><button type="submit" class="btn btn-origin" value="confirm" disabled>Confirm Order</button><% } %>
+  </div>
+</form>
+<% for (const [form_id, path] of [['order_details_navigation', '/customer_order_details'], ['order_confirm_navigation', '/confirm_customer_order']]) { if (can(path)) { %>
+  <form id="<%= form_id %>" method="post" action="<%= path %>" hidden><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id"></form>
+<% } } %>
+<%- include('../partials/layout_end') %>

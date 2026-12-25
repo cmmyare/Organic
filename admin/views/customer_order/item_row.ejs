@@ -1,0 +1,11 @@
+<tr class="js_order_item">
+  <td><select class="form-select form-select-sm js_order_product" aria-label="Product" required>
+    <% if (item) { %><option value="<%= item.product_id %>" selected><%= item.product_name %> · <%= item.sku %></option><% } %>
+  </select><div class="small text-danger js_item_error"></div></td>
+  <td><span class="js_item_unit origin-purchase-unit text-nowrap"><%= item?.selling_unit_code ?? '—' %></span></td>
+  <td class="js_item_available text-nowrap">—</td>
+  <td><input type="number" class="form-control form-control-sm js_item_quantity" aria-label="Quantity" min="0" step="any" value="<%= item ? item.quantity_base / item.selling_conversion_factor : '' %>" required></td>
+  <td class="js_item_price text-nowrap">—</td>
+  <td class="js_item_total text-nowrap fw-semibold origin-status-ok">—</td>
+  <td><button class="btn btn-sm btn-outline-danger js_remove_order_item" type="button">Remove</button></td>
+</tr>

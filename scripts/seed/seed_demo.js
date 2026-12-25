@@ -8,6 +8,7 @@ import { Category } from '../../shared/models/category.js';
 import { City } from '../../shared/models/city.js';
 import { Customer } from '../../shared/models/customer.js';
 import { CustomerAddress } from '../../shared/models/customer_address.js';
+import { CustomerOrder, customer_order_statuses } from '../../shared/models/customer_order.js';
 import { DeliveryZone } from '../../shared/models/delivery_zone.js';
 import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { Menu } from '../../shared/models/menu.js';
@@ -15,12 +16,13 @@ import { Product } from '../../shared/models/product.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
 import { PurchaseOrder } from '../../shared/models/purchase_order.js';
 import { StockReceipt } from '../../shared/models/stock_receipt.js';
+import { StockMovement } from '../../shared/models/stock_movement.js';
 import { StorageZone } from '../../shared/models/storage_zone.js';
 import { Supplier } from '../../shared/models/supplier.js';
 import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 
-const stages = ['setup', 'purchases', 'receipts', 'customers'];
+const stages = ['setup', 'purchases', 'receipts', 'customers', 'orders'];
 const { values: options } = parseArgs({ options: { database: { type: 'string' }, stage: { type: 'string' }, verify: { type: 'boolean' } } });
 const config = get_config();
 const database = new URL(config.MONGO_URI).pathname.slice(1);
@@ -96,10 +98,12 @@ function day_text(offset) {
 }
 
 const read_urls = ['/dashboard', '/stock_overview', '/inventory_batch_list', '/inventory_batch_details', '/quality_hold_list', '/expiry_monitoring',
-  '/stock_movement_list', '/stock_movement_details', '/customer_list', '/customer_details', '/customer_address_list', '/delivery_zone_list', '/delivery_zone_details'];
+  '/stock_movement_list', '/stock_movement_details', '/customer_list', '/customer_details', '/customer_address_list', '/delivery_zone_list', '/delivery_zone_details',
+  '/customer_order_list', '/customer_order_details'];
 const edit_urls = [...read_urls, '/adjust_stock', '/stock_adjustment_list', '/stock_adjustment_details', '/register_wastage', '/wastage_list',
   '/wastage_details', '/inspect_quality_hold', '/quality_inspection_details', '/add_customer', '/edit_customer', '/add_customer_address', '/edit_customer_address',
-  '/add_delivery_zone', '/edit_delivery_zone'];
+  '/add_delivery_zone', '/edit_delivery_zone', '/add_customer_order', '/edit_customer_order', '/confirm_customer_order', '/cancel_customer_order'];
+const day_11_urls = ['/customer_order_list', '/add_customer_order', '/edit_customer_order', '/customer_order_details', '/confirm_customer_order', '/cancel_customer_order'];
 const day_10_urls = ['/customer_list', '/add_customer', '/edit_customer', '/customer_details', '/customer_address_list', '/add_customer_address', '/edit_customer_address',
   '/delivery_zone_list', '/add_delivery_zone', '/edit_delivery_zone', '/delivery_zone_details'];
 
@@ -333,12 +337,143 @@ async function verify_day_10() {
   if (problems) process.exitCode = 1;
 }
 
+const day_11_sites = [
+  { city: 'south', name: 'ORIGIN DEMO D11 Warehouse', products: [
+    ['ORIGIN DEMO D11 Mango', 'DEMO-D11-MANGO', 'Fruits', 'PCS', 1, '0.50'], ['ORIGIN DEMO D11 Potato', 'DEMO-D11-POTATO', 'Vegetables', 'KG', 500, '1.00'],
+    ['ORIGIN DEMO D11 FEFO Mango', 'DEMO-D11-FEFO', 'Fruits', 'PCS', 1, '0.50'], ['ORIGIN DEMO D11 Held Mango', 'DEMO-D11-HELD', 'Fruits', 'PCS', 1, '0.50']] },
+  { city: 'central', name: 'ORIGIN DEMO D11 Central Warehouse', products: [['ORIGIN DEMO D11 Central Mango', 'DEMO-D11-CENTRAL', 'Fruits', 'PCS', 1, '0.50']] },
+];
+
+// Each receipt row is [accepted, held, days until expiry]. The later-expiring FEFO batch is received first.
+const day_11_purchases = [
+  { city: 'south', label: 'mango and potato', items: [['DEMO-D11-MANGO', '60'], ['DEMO-D11-POTATO', '20']], receipts: [{ at: -2, rows: [['60', '0', 45], ['20', '0', 60]] }] },
+  { city: 'south', label: 'FEFO batches', items: [['DEMO-D11-FEFO', '80']], receipts: [{ at: -3, rows: [['50', '0', 60]] }, { at: -2, rows: [['30', '0', 30]] }] },
+  { city: 'south', label: 'held and expired stock', items: [['DEMO-D11-HELD', '40']], receipts: [{ at: -3, rows: [['10', '0', -1]] }, { at: -2, rows: [['10', '20', 45]] }] },
+  { city: 'central', label: 'central mango', items: [['DEMO-D11-CENTRAL', '50']], receipts: [{ at: -2, rows: [['50', '0', 45]] }] },
+];
+
+const order_plans = [
+  { label: 'personal draft', city: 'south', phone: '+252610001002', address: 'Home', items: [['DEMO-D11-MANGO', '12']], status: 0 },
+  { label: 'personal confirmed', city: 'south', phone: '+252610001001', address: 'Home', items: [['DEMO-D11-MANGO', '4'], ['DEMO-D11-POTATO', '3.5']], status: 1 },
+  { label: 'business confirmed with FEFO split', city: 'south', phone: '+252610001004', address: 'Kitchen entrance', items: [['DEMO-D11-FEFO', '40']], status: 1 },
+  { label: 'business cancelled', city: 'south', phone: '+252610001005', address: 'Restaurant', items: [['DEMO-D11-MANGO', '10'], ['DEMO-D11-POTATO', '2']], status: 2 },
+  { label: 'central draft', city: 'central', phone: '+252610001007', address: 'Home', items: [['DEMO-D11-CENTRAL', '24']], status: 0 },
+];
+
+async function setup_day_11(cities) {
+  const sites = {};
+  for (const plan of day_11_sites) {
+    const city = cities[plan.city];
+    const city_id = String(city._id);
+    const warehouse = await ensure('warehouse', () => Warehouse.findOne({ city_id, name: plan.name }).lean(), '/save_warehouse_details', { city_id, name: plan.name });
+    const zones = [];
+    for (const [label, type_name] of [['Cold Zone', 'Refrigerated'], ['Hold Zone', 'Quarantine']]) {
+      const type = city.storage_types.find((row) => row.name === type_name && row.is_active);
+      if (!type) throw new Error(`Enable the ${type_name} storage type in ${city.name_en} first.`);
+      const name = `${plan.name} ${label}`;
+      zones.push(await ensure('storage_zone', () => StorageZone.findOne({ warehouse_id: warehouse._id, name }).lean(), '/save_storage_zone_details',
+        { warehouse_id: String(warehouse._id), name, storage_type_id: String(type._id) }));
+    }
+    for (const [name, sku, category_name, unit_code, step, retail_price] of plan.products) {
+      const [category, unit] = await Promise.all([Category.findOne({ name_en: category_name }).lean(), Unit.findOne({ code: unit_code }).lean()]);
+      const product = await ensure('product', () => Product.findOne({ sku }).lean(), '/save_product_details', {
+        name_en: name, name_so: name, sku, category_id: String(category._id), selling_unit_id: String(unit._id), minimum_qty_base: step,
+        increment_qty_base: step, low_stock_threshold_base: 0, allow_one_time_order: true, allow_recurring_order: true, allow_business_order: true });
+      await ensure('product_price', () => ProductPrice.findOne({ product_id: product._id, city_id, price_type: 'RETAIL' }).lean(), '/save_product_price', {
+        product_id: String(product._id), city_id, retail_price, change_reason: 'ORIGIN DEMO D11 starting price' });
+    }
+    sites[plan.city] = { city, warehouse, zones };
+  }
+  const supplier = await ensure('supplier', () => Supplier.findOne({ name: 'ORIGIN DEMO D11 Supplier' }).lean(), '/save_supplier_details', {
+    name: 'ORIGIN DEMO D11 Supplier', contact_name: 'Demo Contact', location: 'Demo Market', phone: '+252610011001', supplier_type: 0, is_active: true,
+    city_ids: [String(cities.south._id), String(cities.central._id)] });
+
+  for (const plan of day_11_purchases) {
+    const { city, warehouse, zones } = sites[plan.city];
+    const notes = 'ORIGIN DEMO D11 ' + plan.label;
+    const items = [];
+    for (const [sku, quantity] of plan.items) {
+      const product = await Product.findOne({ sku }).lean();
+      items.push({ product_id: String(product._id), purchase_unit_id: String(product.selling_unit_id), quantity, unit_cost: '0.30' });
+    }
+    await ensure('purchase_order', () => PurchaseOrder.findOne({ city_id: city._id, notes }).lean(), '/save_purchase_order', {
+      intent: 'confirm', purchase_date: day_text(-4), procurement_revision: city.procurement_revision, city_id: String(city._id),
+      warehouse_id: String(warehouse._id), supplier_id: String(supplier._id), notes, items, charges: [] });
+    for (const [index, receipt] of plan.receipts.entries()) {
+      const order = await PurchaseOrder.findOne({ city_id: city._id, notes }).lean();
+      const idempotency_key = demo_key(`${notes} receipt ${index}`);
+      const rows = receipt.rows.map(([accepted, held, expiry], row) => ({
+        purchase_order_item_id: String(order.items[row]._id), received_purchase_quantity: String(Number(accepted) + Number(held)), actual_quantity: String(Number(accepted) + Number(held)),
+        accepted_quantity: accepted, hold_quantity: held, rejected_quantity: '0', accepted_storage_zone_id: String(zones[0]._id), hold_storage_zone_id: String(zones[1]._id),
+        expiry_date: day_text(expiry), quality_notes: 'ORIGIN DEMO D11' }));
+      await ensure('stock_receipt', () => StockReceipt.findOne({ purchase_order_id: order._id, idempotency_key }).lean(), '/confirm_stock_receiving', {
+        id: String(order._id), revision: order.revision, idempotency_key, received_at: day_text(receipt.at) + 'T09:00', notes, items: rows });
+    }
+  }
+
+  for (const plan of order_plans) {
+    const notes = 'ORIGIN DEMO D11 ' + plan.label;
+    const idempotency_key = demo_key(notes);
+    const customer = await Customer.findOne({ normalized_phone: plan.phone }).lean();
+    if (!customer) throw new Error('Run the customers stage before the orders stage.');
+    const address = await CustomerAddress.findOne({ customer_id: customer._id, address_name: plan.address }).lean();
+    const items = [];
+    for (const [sku, quantity] of plan.items) items.push({ product_id: String((await Product.findOne({ sku }).lean())._id), quantity });
+    const body = { customer_id: String(customer._id), customer_address_id: String(address._id), warehouse_id: String(sites[plan.city].warehouse._id), notes, items };
+    let order = await ensure('customer_order', () => CustomerOrder.findOne({ draft_key: idempotency_key }).lean(), '/save_customer_order_draft', { ...body, idempotency_key });
+    if (plan.status > 0 && order.status === 0 && order.revision === 0) {
+      const { quote_hash } = await send('/get_customer_order_quote', body);
+      await send('/confirm_customer_order', { id: String(order._id), revision: 0, quote_hash, idempotency_key: demo_key(notes + ' confirm') });
+      order = await CustomerOrder.findById(order._id).lean();
+    }
+    if (plan.status === 2 && order.status === 1) {
+      await send('/cancel_customer_order', { id: String(order._id), revision: order.revision, reason: 'ORIGIN DEMO D11 cancellation example', idempotency_key: demo_key(notes + ' cancel') });
+    }
+  }
+}
+
+async function verify_day_11() {
+  const menus = await Menu.countDocuments({ url: { $in: day_11_urls } });
+  console.log(`Day 11 menus registered: ${menus} of ${day_11_urls.length}`);
+  let problems = day_11_urls.length - menus;
+  const orders = await CustomerOrder.find().sort('created_at').lean();
+  const expected = {};
+  for (const order of orders) {
+    for (const item of order.items) {
+      let allocated = 0;
+      for (const row of item.allocations) {
+        allocated += row.quantity_base;
+        if (order.status === 1) expected[row.batch_id] = (expected[row.batch_id] ?? 0) + row.quantity_base;
+      }
+      if (order.confirmed_at && allocated !== item.quantity_base) problems += 1;
+    }
+  }
+  console.log('Customer orders');
+  console.table(orders.map((row) => ({ id: row.unique_id, customer: row.customer_snapshot.unique_id, city: row.city_name, items: row.items.length, total_cents: row.total_amount_cents,
+    status: customer_order_statuses[row.status], batches: row.items.flatMap((item) => item.allocations.map((part) => `${part.batch_code}:${part.quantity_base}`)).join(' '), notes: row.notes })));
+  const ledger = {};
+  for (const row of await StockMovement.find({ reference_type: 'customer_order' }).lean()) {
+    ledger[row.batch_id] = (ledger[row.batch_id] ?? 0) + row.reserved_after_base - row.reserved_before_base;
+  }
+  const batches = await InventoryBatch.find().sort('created_at').lean();
+  for (const batch of batches) {
+    const reserved = batch.reserved_quantity_base;
+    if (reserved !== (expected[batch._id] ?? 0) || reserved !== (ledger[batch._id] ?? 0) || reserved > batch.quantity_on_hand_base) problems += 1;
+  }
+  console.log('Day 11 batches (base units)');
+  console.table(batches.filter((row) => row.sku.startsWith('DEMO-D11')).map((row) => ({ id: row.unique_id, sku: row.sku, on_hand: row.quantity_on_hand_base, reserved: row.reserved_quantity_base,
+    unreserved: row.quantity_on_hand_base - row.reserved_quantity_base, quality: row.quality_status, expiry: row.expiry_date?.toISOString().slice(0, 10) })));
+  console.log(`Day 11 problems found: ${problems} (reserved stock compared with orders and the movement ledger)`);
+  if (problems) process.exitCode = 1;
+}
+
 async function verify() {
   const city = await City.findOne({ code: 'DEMO-D09' }).lean();
   const admins = await Admin.find({ email_normalized: /^demo\..*@origin\.test$/ }).select('email_normalized type can_view_all_regions is_active url_array additional_url_array').lean();
   console.log('Demo administrators');
   console.table(admins.map((row) => ({ email: row.email_normalized, type: row.type, global: row.can_view_all_regions, active: row.is_active, grants: row.url_array.length + row.additional_url_array.length })));
   await verify_day_10();
+  await verify_day_11();
   if (!city) return;
   const orders = await PurchaseOrder.find({ city_id: city._id }).select('unique_id status notes').lean();
   console.log('Day 09 purchases');
@@ -368,6 +503,11 @@ try {
     }
     if (run.includes('purchases')) await create_purchases();
     if (run.includes('receipts')) await receive_purchases();
+    if (run.includes('orders')) {
+      const cities = await find_locations();
+      await ensure_admins(cities.south, cities.central);
+      await setup_day_11(cities);
+    }
     console.table(counts);
     console.log('Demo administrators share the password in .env.demo (DEMO_ADMIN_PASSWORD). The file is ignored by Git.');
   }

@@ -213,6 +213,8 @@ valid transitions only, history recorded. Pre-dispatch cancel releases stock (+ 
 failed/return flow. Weight deviations need approved revised quote/refund. No automatic substitutes.
 Admin lists: All, Today, Pending, Preparing, Dispatch, Completed, Exceptions.
 
+> **Implemented 2026-12-25 (Day 11).** Admin ONE_TIME orders in `customer_orders`: DRAFT → CONFIRMED or CANCELLED, and CONFIRMED → CANCELLED. Confirmation reserves stock by FEFO from one warehouse, all or nothing, and physical stock does not change. Cancellation releases the saved allocations once. Orders snapshot the customer, address, zone, prices, fee and total. Reservations use the existing `stock_movements` ledger. Preparation, dispatch, payments, contracts, schedules and customer-app orders are not built.
+
 ## 09. Recurring schedules and pricing
 
 > **Pricing model support (2026-12-09):** a recurring delivery will be quoted with `get_current_prices(product_ids, delivery_time)`
@@ -304,6 +306,7 @@ immutable stock/payment history; index FKs per real queries; event collections i
 | delivery_zones | `code` unique |
 | cart_quotes | TTL on expiry (transient only) |
 | schedule_occurrences | unique schedule_id + occurrence_key |
+| customer_orders | Unique `unique_id` and admin/draft key. Region, city, warehouse and customer indexes with date, plus normalized phone. |
 | orders | partial unique on schedule occurrence |
 | order_events | order_id |
 | drivers | normalized phone unique |

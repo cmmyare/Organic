@@ -1,0 +1,96 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path);
+const can_view_batches = can('/inventory_batch_list') || can('/inventory_batch_details');
+const customer = order.customer_snapshot; const address = order.address_snapshot; const zone = order.zone_snapshot; %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="<%= can('/customer_order_list') ? '/customer_order_list' : '/dashboard' %>">Back to list</a></div>
+<% if (quote_changed) { %><div class="alert alert-warning" role="alert">The price, delivery fee or order details changed. Review the updated total below before confirming.</div><% } %>
+<% if (problems.length) { %>
+  <div class="alert alert-danger" role="alert">This order cannot be confirmed yet.<ul class="mb-0"><% for (const problem of problems) { %><li><%= problem %></li><% } %></ul></div>
+<% } %>
+<% if (batch_states.size) { %><div class="alert alert-warning" role="alert">Some reserved stock is no longer safe to sell. Review the reservations below, or cancel this order to release them.</div><% } %>
+<div class="row g-3 mb-3">
+  <% const status_rows = [['Status', customer_order_statuses[order.status]], ['Order type', 'One-time · Admin'], ['City', order.city_name], ['Warehouse', order.warehouse_name],
+    ['Created', [format_date(order.created_at), order.created_by?.name].filter(Boolean).join(' · ')]];
+  if (order.confirmed_at) status_rows.push(['Confirmed', [format_date(order.confirmed_at), order.confirmed_by?.name].filter(Boolean).join(' · ')]);
+  if (order.cancelled_at) status_rows.push(['Cancelled', [format_date(order.cancelled_at), order.cancelled_by?.name].filter(Boolean).join(' · ')]);
+  status_rows.push(['Cancellation reason', order.cancellation_reason], ['Notes', order.notes]);
+  const customer_rows = [['Customer', customer.unique_id + ' · ' + customer.name], ['Business', customer.business_name], ['Phone', customer.phone],
+    ['Type', [customer.customer_type_name, classifications[customer.account_classification]].filter(Boolean).join(' · ')]];
+  if (address) customer_rows.push(['Delivery address', address.unique_id + ' · ' + address.address_name], ['Address', address.address], ['Landmark', address.landmark],
+    ['Coordinates', address.location.coordinates[1] + ', ' + address.location.coordinates[0]],
+    ['Contact', [address.contact_name, address.contact_phone].filter(Boolean).join(' · ')], ['Instructions', address.delivery_instructions]);
+  if (zone) customer_rows.push(['Delivery zone', zone.unique_id + ' · ' + zone.name]);
+  for (const [heading, rows] of [[order.unique_id, status_rows], ['Customer and Delivery', customer_rows]]) { %>
+    <div class="col-lg-6"><section class="origin-panel h-100"><h2 class="h5"><%= heading %></h2><dl class="row mb-0">
+      <% for (const [label, value] of rows) { if (value) { %><dt class="col-md-4"><%= label %></dt><dd class="col-md-8 text-break"><%= value %></dd><% } } %>
+    </dl></section></div>
+  <% } %>
+</div>
+<div class="row g-3 mb-3">
+  <div class="col-lg-8"><section class="origin-panel h-100">
+    <h2 class="h5">Order Items</h2>
+    <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Product</th><th>SKU</th><th>Quantity</th><th>Unit Price</th><th>Line Total</th></tr></thead><tbody>
+      <% if (!order.items.length) { %><tr><td colspan="5" class="text-center text-secondary">No products added.</td></tr><% } %>
+      <% for (const item of order.items) { %><tr><td><%= item.product_name %></td><td><%= item.sku %></td>
+        <td class="text-nowrap"><%= format_inventory_qty(item.quantity_base, item.selling_conversion_factor, item.selling_unit_code) %></td>
+        <td class="text-nowrap"><%= format_money(item.unit_price_cents, order.currency) %></td><td class="text-nowrap"><%= format_money(item.line_total_cents, order.currency) %></td></tr><% } %>
+    </tbody></table></div>
+  </section></div>
+  <div class="col-lg-4"><section class="origin-panel h-100">
+    <h2 class="h5"><%= confirming ? 'Final Quote' : 'Order Summary' %></h2>
+    <dl class="row mb-0">
+      <dt class="col-7">Subtotal</dt><dd class="col-5 text-end"><%= format_money(order.subtotal_cents, order.currency) %></dd>
+      <dt class="col-7">Delivery fee</dt><dd class="col-5 text-end"><%= order.is_free_delivery ? 'Free' : format_money(order.delivery_fee_cents, order.currency) %></dd>
+      <dt class="col-7 border-top pt-2">Total (<%= order.currency %>)</dt><dd class="col-5 text-end border-top pt-2 fw-semibold origin-status-ok"><%= format_money(order.total_amount_cents, order.currency) %></dd>
+      <% if (zone) { %>
+        <dt class="col-7 fw-normal small text-secondary">Minimum order</dt><dd class="col-5 text-end small text-secondary mb-0"><%= format_money(zone.minimum_order_amount_cents, order.currency) %></dd>
+        <dt class="col-7 fw-normal small text-secondary">Free delivery from</dt><dd class="col-5 text-end small text-secondary mb-0"><%= zone.is_free_delivery_enabled ? format_money(zone.free_delivery_minimum_cents, order.currency) : 'Not offered' %></dd>
+      <% } %>
+    </dl>
+    <% if (order.status === 0 && !confirming) { %><p class="small text-secondary mt-2 mb-0">Saved draft amounts. Prices and stock are checked again at confirmation.</p><% } %>
+  </section></div>
+</div>
+<% if (order.confirmed_at) { %>
+  <section class="origin-panel mb-3">
+    <h2 class="h5">Stock Reservations <span class="badge <%= order.status === 1 ? 'text-bg-success' : 'text-bg-secondary' %>"><%= order.status === 1 ? 'Active' : 'Released' %></span></h2>
+    <% if (can_view_batches) { %>
+      <div class="table-responsive"><table class="table table-sm origin-table"><thead><tr><th>Batch</th><th>Product</th><th>Storage Zone</th><th>Expiry</th><th>Reserved Quantity</th><th>State</th></tr></thead><tbody>
+        <% for (const item of order.items) { for (const row of item.allocations) { const state = batch_states.get(String(row.batch_id)); %>
+          <tr><td><% if (can('/inventory_batch_details')) { %><form method="post" action="/inventory_batch_details"><input type="hidden" name="_csrf" value="<%= csrf_token %>">
+              <input type="hidden" name="id" value="<%= row.batch_id %>"><button class="btn btn-link p-0" type="submit"><%= row.batch_code %></button></form><% } else { %><%= row.batch_code %><% } %></td>
+            <td><%= item.product_name %></td><td><%= row.storage_zone_id?.name ?? '—' %></td><td class="text-nowrap"><%= row.expiry_date?.toISOString().slice(0, 10) ?? 'No expiry' %></td>
+            <td class="text-nowrap"><%= format_inventory_qty(row.quantity_base, item.selling_conversion_factor, item.selling_unit_code) %></td>
+            <td><% if (order.status === 2) { %>Released<% } else if (state) { %><span class="origin-status-bad"><%= state %></span><% } else { %>Reserved<% } %></td></tr>
+        <% } } %>
+      </tbody></table></div>
+    <% } else { %><p class="mb-0 text-secondary">Batch details need the inventory permission.</p><% } %>
+  </section>
+<% } %>
+<%- include('../partials/record_activity') %>
+<div class="origin-form-footer">
+  <% const pages = [];
+  if (order.status === 0 && can('/edit_customer_order')) pages.push(['/edit_customer_order', 'Edit Draft', 'btn-outline-secondary']);
+  if (order.status === 0 && !confirming && can('/confirm_customer_order')) pages.push(['/confirm_customer_order', 'Confirm Order', 'btn-origin']);
+  for (const [path, label, style] of pages) { %>
+    <form method="post" action="<%= path %>"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>">
+      <button type="submit" class="btn <%= style %>"><%= label %></button></form>
+  <% } %>
+  <% if (confirming && !problems.length) { %>
+    <form class="js_ajax_form" data-url="/confirm_customer_order" data-redirect="<%= can('/customer_order_list') ? '/customer_order_list' : '/dashboard' %>" data-post-redirect="order_details_navigation">
+      <div class="form_alert alert alert-danger d-none" role="alert"></div>
+      <input type="hidden" name="id" value="<%= order._id %>"><input type="hidden" name="revision" data-number="true" value="<%= order.revision %>">
+      <input type="hidden" name="quote_hash" value="<%= quote_hash %>"><input type="hidden" name="idempotency_key" value="<%= idempotency_key %>">
+      <button class="btn btn-origin" type="submit">Accept <%= format_money(order.total_amount_cents, order.currency) %> and Reserve Stock</button>
+    </form>
+  <% } %>
+  <% if (!confirming && order.status !== 2 && can('/cancel_customer_order')) { %>
+    <button type="button" class="btn btn-outline-danger js_cancel_order" data-id="<%= order._id %>" data-revision="<%= order.revision %>" data-number="<%= order.unique_id %>">Cancel Order</button>
+  <% } %>
+</div>
+<% if (can('/customer_order_details')) { %>
+  <form id="order_details_navigation" method="post" action="/customer_order_details" hidden><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>"></form>
+<% } %>
+<% if (confirming) { %>
+  <form id="order_confirm_navigation" method="post" action="/confirm_customer_order" hidden><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>"><input type="hidden" name="quote_changed" value="1"></form>
+<% } else if (can('/cancel_customer_order')) { %><%- include('cancel_modal', { post_redirect: 'order_details_navigation' }) %><% } %>
+<%- include('../partials/layout_end') %>

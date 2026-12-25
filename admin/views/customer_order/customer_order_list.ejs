@@ -1,0 +1,61 @@
+<%- include('../partials/layout_start') %>
+<% const can = (path) => admin.type === 0 || allowed_urls.has(path); %>
+<h1 class="visually-hidden">Customer Orders</h1>
+<% if (can('/add_customer_order')) { %><div class="origin-page-actions"><a class="btn btn-origin" href="/add_customer_order">Add Customer Order</a></div><% } %>
+<form method="post" action="/customer_order_list" id="order_filters" class="origin-panel origin-filters">
+  <input type="hidden" name="_csrf" value="<%= csrf_token %>">
+  <div class="row g-2 align-items-end">
+    <%- include('../partials/list_search') %>
+    <%- include('../partials/receiving_dates', { date_label: 'Ordered' }) %>
+    <%- include('../partials/geography_filters') %>
+    <%- include('../partials/list_select', { name: 'city_id', label: 'City', empty: 'All Cities', options: cities.map((row) => [row._id, row.name_en, row.region_id, row.country_id]), selected: filters.city_id }) %>
+    <%- include('../partials/list_select', { name: 'warehouse_id', label: 'Warehouse', empty: 'All Warehouses', options: warehouses.map((row) => [row._id, row.name, row.city_id, row.country_id, row.region_id]), selected: filters.warehouse_id }) %>
+    <%- include('../partials/list_select', { name: 'customer_type_id', label: 'Customer Type', empty: 'All', options: type_options, selected: filters.customer_type_id }) %>
+    <%- include('../partials/list_select', { name: 'account_classification', label: 'Account Classification', empty: 'All', options: Object.entries(classifications), selected: filters.account_classification }) %>
+    <%- include('../partials/list_select', { name: 'status', label: 'Status', empty: 'All', options: customer_order_statuses.map((name, index) => [String(index), name]), selected: filters.status }) %>
+  </div>
+  <%- include('../partials/pagination', { post_pagination: true }) %>
+</form>
+<div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
+  <thead><tr><th>Order ID</th><th>Customer</th><th>City</th><th>Warehouse</th><th>Items</th><th>Total</th><th>Status</th><th>Ordered At</th><th>Action</th></tr></thead>
+  <tbody>
+    <% if (!orders.length) { %><tr><td colspan="9" class="text-center text-secondary py-4">No customer orders found.</td></tr><% } %>
+    <% for (const order of orders) { %>
+      <tr>
+        <td class="text-nowrap"><strong><%= order.unique_id %></strong></td>
+        <td><%= order.customer_snapshot.name %><% if (order.customer_snapshot.business_name) { %><div class="small text-secondary"><%= order.customer_snapshot.business_name %></div><% } %>
+          <div class="small text-secondary text-nowrap"><%= order.customer_snapshot.unique_id %> · <%= order.customer_snapshot.phone %></div></td>
+        <td><%= order.city_name %></td>
+        <td><%= order.warehouse_name ?? '—' %></td>
+        <td><%= order.items.length %></td>
+        <td class="text-nowrap"><%= format_money(order.total_amount_cents, order.currency) %></td>
+        <td><span class="<%= ['text-secondary', 'origin-status-ok', 'origin-status-bad'][order.status] %>"><%= customer_order_statuses[order.status] %></span>
+          <% if (order.needs_attention) { %><div class="small origin-status-bad">Stock needs attention</div><% } %></td>
+        <td class="text-nowrap"><%= format_date(order.created_at) %></td>
+        <td>
+          <% const pages = [];
+          if (can('/customer_order_details')) pages.push(['/customer_order_details', 'View Details']);
+          if (order.status === 0 && can('/edit_customer_order')) pages.push(['/edit_customer_order', 'Edit']);
+          if (order.status === 0 && can('/confirm_customer_order')) pages.push(['/confirm_customer_order', 'Confirm Order']);
+          const can_cancel = order.status !== 2 && can('/cancel_customer_order'); %>
+          <% if (pages.length || can_cancel) { %>
+          <div class="dropdown">
+            <button class="btn btn-sm btn-origin dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" data-bs-popper-config='{"strategy":"fixed"}'>Action</button>
+            <ul class="dropdown-menu dropdown-menu-end">
+              <% for (const [path, label] of pages) { %>
+                <li><form method="post" action="<%= path %>" class="m-0"><input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>">
+                  <button type="submit" class="dropdown-item"><%= label %></button></form></li>
+              <% } %>
+              <% if (can_cancel) { %>
+                <li><button type="button" class="dropdown-item js_cancel_order" data-id="<%= order._id %>" data-revision="<%= order.revision %>" data-number="<%= order.unique_id %>">Cancel Order</button></li>
+              <% } %>
+            </ul>
+          </div>
+          <% } else { %>—<% } %>
+        </td>
+      </tr>
+    <% } %>
+  </tbody>
+</table></div></div>
+<% if (can('/cancel_customer_order')) { %><%- include('cancel_modal', { post_redirect: 'order_filters' }) %><% } %>
+<%- include('../partials/layout_end') %>

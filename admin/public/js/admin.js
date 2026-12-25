@@ -133,6 +133,7 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
     })
     .fail(function (xhr) {
       var error = (xhr.responseJSON && xhr.responseJSON.error) || { message: 'Something went wrong. Please try again.' };
+      if (error.code === 'QUOTE_CHANGED') return document.getElementById('order_confirm_navigation').requestSubmit();
       $alert.removeClass('d-none').text(error.message);
       $.each(error.fields || {}, function (name, message) {
         if (name === 'menu_ids') return $form.find('.js_menu_ids_error').text(message);
@@ -1115,4 +1116,253 @@ $(function () {
     event.preventDefault();
     place_pin(true);
   });
+});
+
+$(document).on('click', '.js_cancel_order', function () {
+  const modal = $('#order_cancel_modal');
+  modal.find('[name="id"]').val(this.dataset.id);
+  modal.find('[name="revision"]').val(this.dataset.revision);
+  modal.find('[name="reason"]').val('');
+  modal.find('.form_alert').addClass('d-none').text('');
+  modal.find('.js_cancel_order_number').text(this.dataset.number);
+  bootstrap.Modal.getOrCreateInstance(modal[0]).show();
+});
+
+$(function () {
+  const form = document.getElementById('order_form');
+  if (!form) return;
+  const customer = $('#order_customer');
+  const address = $('#order_address');
+  const warehouse = $('#order_warehouse');
+  const rows = $('#order_items');
+  const alert_box = $(form).find('.form_alert');
+  const submit = $(form).find('button[type="submit"]');
+  let currency = 'USD';
+  let quote_request = null;
+  let quote_timer = null;
+  let is_saving = false;
+
+  function money(cents) {
+    if (cents === null || cents === undefined) return '—';
+    return Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
+  }
+
+  function post(url, data) {
+    return $.ajax({ url, method: 'POST', contentType: 'application/json', data: JSON.stringify(data), dataType: 'json' });
+  }
+
+  function remote_search(url, extra) {
+    return {
+      delay: 250,
+      data: (params) => ({ q: params.term ?? '', page: params.page ?? 1 }),
+      transport: (params, success, failure) => post(url, { ...params.data, ...extra() }).done(success).fail(failure),
+      processResults: (response) => ({ results: response.data.results, pagination: { more: response.data.more } }),
+    };
+  }
+
+  function order_data() {
+    const items = [];
+    for (const row of rows.children('.js_order_item')) {
+      items.push({ product_id: row.querySelector('.js_order_product').value, quantity: row.querySelector('.js_item_quantity').value });
+    }
+    return { customer_id: customer.val(), customer_address_id: address.val(), warehouse_id: warehouse.val(), items };
+  }
+
+  function show_errors(error) {
+    for (const [name, message] of Object.entries(error.fields ?? {})) {
+      const match = /^items\.(\d+)$/.exec(name);
+      if (match) rows.children('.js_order_item').eq(Number(match[1])).find('.js_item_error').text(message);
+      else $(form).find('[name="' + name + '"]').addClass('is-invalid');
+    }
+  }
+
+  function clear_errors() {
+    alert_box.addClass('d-none').text('');
+    rows.find('.js_item_error').text('');
+    $(form).find('.is-invalid').removeClass('is-invalid');
+  }
+
+  function show_messages(messages) {
+    const list = $('#order_issues').empty();
+    for (const message of messages) list.append($('<li>').text(message));
+  }
+
+  function refresh_rows() {
+    const count = rows.children('.js_order_item').length;
+    $('#order_items_empty').toggleClass('d-none', count > 0);
+    $('.js_add_order_item').prop('disabled', !customer.val() || !warehouse.val() || count >= Number(form.dataset.maxItems));
+  }
+
+  async function load_quote() {
+    if (quote_request) quote_request.abort();
+    quote_request = null;
+    clear_errors();
+    $('#order_subtotal, #order_delivery_fee, #order_total').text('—');
+    if (!customer.val()) return show_messages(['Choose a customer to start.']);
+    const data = order_data();
+    // Rows still being typed are left out until they have a product and quantity.
+    const positions = [];
+    for (const [index, item] of data.items.entries()) if (item.product_id && item.quantity) positions.push(index);
+    data.items = positions.map((index) => data.items[index]);
+    const request = post('/get_customer_order_quote', data);
+    quote_request = request;
+    try {
+      const { data: quote } = await request;
+      if (quote_request !== request) return;
+      currency = quote.currency;
+      for (const [index, item] of quote.items.entries()) {
+        const row = rows.children('.js_order_item').eq(positions[index]);
+        row.find('.js_item_quantity').attr({ min: item.minimum, step: item.step });
+        row.find('.js_item_unit').text(item.unit_code);
+        row.find('.js_item_available').text('—');
+        if (item.available !== null) row.find('.js_item_available').text(item.available.toLocaleString('en-US', { maximumFractionDigits: 9 }) + ' ' + item.unit_code);
+        row.find('.js_item_price').text(money(item.unit_price_cents));
+        row.find('.js_item_total').text(money(item.line_total_cents));
+      }
+      $('#order_subtotal').text(money(quote.subtotal_cents));
+      $('#order_delivery_fee').text(money(quote.delivery_fee_cents));
+      if (quote.is_free_delivery) $('#order_delivery_fee').text('Free');
+      $('#order_total').text(money(quote.total_amount_cents));
+      let zone_text = '';
+      if (quote.zone) {
+        zone_text = quote.zone.name + ' · fee ' + money(quote.zone.delivery_fee_cents) + ' · minimum ' + money(quote.zone.minimum_order_amount_cents);
+        if (quote.zone.is_free_delivery_enabled) zone_text += ' · free from ' + money(quote.zone.free_delivery_minimum_cents);
+      }
+      $('#order_zone_info').text(zone_text);
+      const messages = quote.issues.map((issue) => issue.message);
+      if (positions.length < rows.children('.js_order_item').length) messages.push('Complete every product row or remove it.');
+      if (!messages.length) messages.push('Ready to confirm. Stock is reserved only after the final confirmation.');
+      show_messages(messages);
+    } catch (error) {
+      if (quote_request !== request) return;
+      const details = error.responseJSON?.error ?? { message: 'The quote could not be loaded. Try again.' };
+      const fields = {};
+      for (const [name, message] of Object.entries(details.fields ?? {})) {
+        const match = /^items\.(\d+)$/.exec(name);
+        if (match) fields['items.' + positions[Number(match[1])]] = message;
+        else fields[name] = message;
+      }
+      show_errors({ fields });
+      show_messages([details.message]);
+    }
+  }
+
+  function request_quote() {
+    clearTimeout(quote_timer);
+    quote_timer = setTimeout(load_quote, 300);
+  }
+
+  function setup_product(select) {
+    $(select).select2({
+      width: '100%', selectionCssClass: 'origin-purchase-product', dropdownCssClass: 'origin-record-dropdown', placeholder: 'Choose product',
+      ajax: remote_search('/get_order_products', () => ({ customer_id: customer.val(), warehouse_id: warehouse.val() })),
+    });
+  }
+
+  async function load_customer() {
+    const customer_id = customer.val();
+    submit.prop('disabled', true);
+    for (const select of [address, warehouse]) select.empty().append($('<option>').val('').text('Loading…')).prop('disabled', true);
+    try {
+      const { data } = await post('/get_order_customer_options', { customer_id });
+      if (customer.val() !== customer_id) return;
+      currency = data.currency;
+      $('#order_customer_info').text([data.city, data.region, data.country, data.classification].join(' · '));
+      address.empty().append($('<option>').val('').text('Choose an address')).prop('disabled', false);
+      for (const row of data.addresses) {
+        let label = row.unique_id + ' · ' + row.address_name + ' · ';
+        if (row.delivery_zone_id) label += row.delivery_zone_id.name;
+        else label += 'outside coverage';
+        address.append($('<option>').val(row._id).text(label));
+        if (row.is_default && row.delivery_zone_id && !form.dataset.id) address.val(row._id);
+      }
+      warehouse.empty().append($('<option>').val('').text('Choose a warehouse')).prop('disabled', false);
+      for (const row of data.warehouses) warehouse.append($('<option>').val(row._id).text(row.name));
+      if (data.warehouses.length === 1) warehouse.val(data.warehouses[0]._id);
+      for (const select of [address, warehouse]) {
+        const saved_id = select[0].dataset.savedId;
+        if (saved_id && select.find('option[value="' + saved_id + '"]').length) select.val(saved_id);
+        select[0].dataset.savedId = '';
+      }
+      submit.prop('disabled', false);
+      refresh_rows();
+      load_quote();
+    } catch (error) {
+      if (customer.val() !== customer_id) return;
+      alert_box.removeClass('d-none').text(error.responseJSON?.error?.message ?? 'The customer could not be loaded. Try again.');
+    }
+  }
+
+  customer.select2({ width: '100%', selectionCssClass: 'origin-order-customer', dropdownCssClass: 'origin-record-dropdown', placeholder: 'Choose customer', ajax: remote_search('/get_order_customers', () => ({})) });
+  customer.on('change', function () {
+    rows.empty();
+    refresh_rows();
+    clear_errors();
+    load_customer();
+  });
+  address.on('change', request_quote);
+  warehouse.on('change', function () { refresh_rows(); request_quote(); });
+
+  $('.js_add_order_item').on('click', function () {
+    rows.append(document.getElementById('order_item_template').content.cloneNode(true));
+    setup_product(rows.find('.js_order_product').last());
+    refresh_rows();
+  });
+
+  rows.on('select2:select', '.js_order_product', function (event) {
+    const row = $(this).closest('tr');
+    const product = event.params.data;
+    const others = rows.find('.js_order_product').not(this).get();
+    if (others.some((select) => select.value === product.id)) {
+      $(this).empty().trigger('change');
+      row.find('.js_item_error').text('This product is already in the order. Change its quantity instead.');
+      return;
+    }
+    row.find('.js_item_unit').text(product.unit_code);
+    row.find('.js_item_available').text(product.available.toLocaleString('en-US', { maximumFractionDigits: 9 }) + ' ' + product.unit_code);
+    row.find('.js_item_price').text(money(product.unit_price_cents));
+    row.find('.js_item_quantity').attr({ min: product.minimum, step: product.step }).val(product.minimum);
+    request_quote();
+  });
+  rows.on('input', '.js_item_quantity', request_quote);
+  rows.on('click', '.js_remove_order_item', function () {
+    $(this).closest('tr').remove();
+    refresh_rows();
+    request_quote();
+  });
+
+  $(form).on('submit', async function (event) {
+    event.preventDefault();
+    if (is_saving) return;
+    is_saving = true;
+    clearTimeout(quote_timer);
+    clear_errors();
+    submit.prop('disabled', true);
+    const data = { ...order_data(), notes: form.elements.notes.value };
+    if (form.dataset.id) {
+      data.id = form.dataset.id;
+      data.revision = Number(form.dataset.revision);
+    } else data.idempotency_key = form.dataset.key;
+    try {
+      const response = await post(form.dataset.url, data);
+      let target = document.getElementById('order_details_navigation');
+      if (event.originalEvent.submitter?.value === 'confirm') target = document.getElementById('order_confirm_navigation');
+      if (!target) {
+        window.location.href = form.dataset.listUrl;
+        return;
+      }
+      target.elements.id.value = response.data.id;
+      target.requestSubmit();
+    } catch (error) {
+      const details = error.responseJSON?.error ?? { message: 'The order could not be saved. Try again.' };
+      alert_box.removeClass('d-none').text(details.message);
+      show_errors(details);
+      submit.prop('disabled', false);
+      is_saving = false;
+    }
+  });
+
+  for (const select of rows.find('.js_order_product')) setup_product(select);
+  refresh_rows();
+  if (customer.val()) load_customer();
 });

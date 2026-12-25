@@ -2,6 +2,7 @@ import mongoose from 'mongoose';
 import { geography_filter, geography_options } from '../middleware/geography.js';
 import { InventoryBatch, batch_quality_statuses, batch_statuses } from '../../shared/models/inventory_batch.js';
 import { StockMovement, movement_types } from '../../shared/models/stock_movement.js';
+import { CustomerOrder } from '../../shared/models/customer_order.js';
 import { InventoryOperation } from '../../shared/models/inventory_operation.js';
 import { Admin } from '../../shared/models/admin.js';
 import { StockReceipt } from '../../shared/models/stock_receipt.js';
@@ -133,7 +134,7 @@ export async function inventory_batch_details(req, res) {
   if (!batch) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Inventory batch not found.' });
   const [receipt, movements, inspections, source_batch] = await Promise.all([
     StockReceipt.findById(batch.stock_receipt_id).select('unique_id purchase_id supplier_name received_by_name').lean(),
-    StockMovement.find({ batch_id: batch._id }).select('unique_id movement_type quantity_base created_at').sort('created_at').lean(),
+    StockMovement.find({ batch_id: batch._id }).select('unique_id movement_type quantity_base reserved_after_base created_at').sort('created_at').lean(),
     InventoryOperation.find({ batch_id: batch._id, operation_type: 2 }).select('unique_id approved_quantity_base rejected_quantity_base uninspected_quantity_base created_at').sort('created_at').lean(),
     batch.source_batch_id && InventoryBatch.findById(batch.source_batch_id).select('unique_id').lean(),
   ]);
@@ -169,7 +170,7 @@ export async function inventory_history(req, res) {
     filter.created_at[operator] = date;
   }
   if (!movement_history) filter.operation_type = index;
-  else if (typeof input.movement_type === 'string' && /^[0-7]$/.test(input.movement_type)) {
+  else if (typeof input.movement_type === 'string' && /^\d$/.test(input.movement_type) && Object.hasOwn(movement_types, input.movement_type)) {
     filters.movement_type = input.movement_type;
     filter.movement_type = Number(input.movement_type);
   }
@@ -225,13 +226,14 @@ export async function inventory_history_details(req, res) {
     else row = await InventoryOperation.findOne({ _id: id, operation_type: index }).lean();
   }
   if (!row) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Inventory record not found.' });
-  const [batch, city, warehouse, zone, destination, actor, receipt, operation] = await Promise.all([
+  const [batch, city, warehouse, zone, destination, actor, receipt, operation, order] = await Promise.all([
     InventoryBatch.findById(row.batch_id).select('unique_id product_name sku selling_unit_code selling_conversion_factor total_cost_cents currency').lean(),
     City.findById(row.city_id).select('name_en timezone').lean(), Warehouse.findById(row.warehouse_id).select('name').lean(),
     StorageZone.findById(row.storage_zone_id).select('name').lean(), row.destination_zone_id && StorageZone.findById(row.destination_zone_id).select('name').lean(),
     movement && Admin.findById(row.performed_by).select('name').lean(),
     movement && row.reference_type === 'stock_receipt' && StockReceipt.findById(row.reference_id).select('unique_id currency').lean(),
     movement && row.reference_type === 'inventory_operation' && InventoryOperation.findById(row.reference_id).select('unique_id operation_type').lean(),
+    movement && row.reference_type === 'customer_order' && CustomerOrder.findById(row.reference_id).select('unique_id').lean(),
   ]);
   let title = 'Stock Movement Details';
   let list_url = '/stock_movement_list';
@@ -241,5 +243,5 @@ export async function inventory_history_details(req, res) {
     if (index === 2) list_url = '/quality_inspection_list';
   }
   return res.render('inventory/history_details', { title, active_url: action?.list ?? list_url, list_url, row, batch, city, warehouse, zone,
-    destination, actor, receipt, operation, movement, movement_types, inventory_actions });
+    destination, actor, receipt, operation, order, movement, movement_types, inventory_actions });
 }

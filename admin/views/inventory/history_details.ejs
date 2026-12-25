@@ -16,9 +16,11 @@
         ['Recorded By', row.performed_by_name ?? actor?.name], ['Recorded', format_date(row.created_at)], ['Notes', row.notes]];
       if (receipt) values.push(['Stock Receipt', receipt.unique_id]);
       if (operation) values.push(['Inventory Operation', operation.unique_id]);
+      if (order) values.push(['Customer Order', order.unique_id]);
       const quantities = [['Quantity Before', row.quantity_before_base],
         ['Quantity Change', row.quantity_change_base ?? (row.quantity_after_base - row.quantity_before_base)],
         ['Quantity After', row.quantity_after_base], ['Reserved Quantity', row.reserved_quantity_base],
+        ['Reserved Before', row.reserved_before_base], ['Reserved After', row.reserved_after_base],
         ['Approved Quantity', row.approved_quantity_base], ['Rejected Quantity', row.rejected_quantity_base],
         ['Remaining Uninspected', row.uninspected_quantity_base]];
       for (const [label, value] of quantities) {
@@ -33,6 +35,12 @@
     <form method="post" action="<%= inventory_actions[operation.operation_type].details %>" class="mt-2">
       <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= operation._id %>">
       <button class="btn btn-sm btn-outline-secondary" type="submit">View Operation</button>
+    </form>
+  <% } %>
+  <% if (order && can('/customer_order_details')) { %>
+    <form method="post" action="/customer_order_details" class="mt-2">
+      <input type="hidden" name="_csrf" value="<%= csrf_token %>"><input type="hidden" name="id" value="<%= order._id %>">
+      <button class="btn btn-sm btn-outline-secondary" type="submit">View Order</button>
     </form>
   <% } %>
 </section>

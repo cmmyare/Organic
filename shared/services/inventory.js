@@ -41,28 +41,30 @@ export function inventory_balances(now) {
       ] }] }, then: 1 },
     ], default: 0 } } } },
     { $set: {
-      available: { $cond: [{ $and: [
+      is_sellable: { $and: [
         { $eq: ['$quality_status', 0] }, { $eq: ['$status', 0] }, { $ne: ['$expiry_state', 2] },
         { $or: [{ $ne: ['$expiry_state', 3] }, { $eq: ['$product.allow_no_expiry', true] }] },
         { $eq: ['$product.is_active', true] },
         { $eq: ['$city.is_active', true] }, { $eq: ['$warehouse.is_active', true] }, { $eq: ['$zone.is_active', true] },
         { $eq: ['$warehouse.city_id', '$city_id'] }, { $eq: ['$zone.warehouse_id', '$warehouse_id'] },
-      ] }, { $max: [0, { $subtract: ['$quantity_on_hand_base', '$reserved_quantity_base'] }] }, 0] },
+      ] },
     } },
+    { $set: { available: { $cond: ['$is_sellable', { $max: [0, { $subtract: ['$quantity_on_hand_base', '$reserved_quantity_base'] }] }, 0] } } },
   ];
 }
 
 export async function select_fefo_batches({ product_id, city_id, warehouse_id, now = new Date(), session }) {
   const filter = { status: 0, quality_status: 0, quantity_on_hand_base: { $gt: 0 } };
   for (const [field, id] of Object.entries({ product_id, city_id, warehouse_id })) {
-    if (!mongoose.isObjectIdOrHexString(id)) return [];
-    filter[field] = new mongoose.Types.ObjectId(id);
+    const ids = [id].flat();
+    if (!ids.length || !ids.every((value) => mongoose.isObjectIdOrHexString(value))) return [];
+    filter[field] = { $in: ids.map((value) => new mongoose.Types.ObjectId(value)) };
   }
   const query = InventoryBatch.aggregate([
     { $match: filter }, ...inventory_balances(now), { $match: { available: { $gt: 0 } } },
     { $set: { expiry_state_missing: { $eq: ['$expiry_state', 3] } } },
     { $sort: { expiry_state_missing: 1, expiry_cutoff: 1, received_at: 1, _id: 1 } },
-    { $project: { _id: 1, unique_id: 1, available: 1, revision: { $ifNull: ['$revision', 0] }, expiry_date: 1, received_at: 1 } },
+    { $project: { _id: 1, unique_id: 1, product_id: 1, available: 1, revision: { $ifNull: ['$revision', 0] }, expiry_date: 1, received_at: 1 } },
   ]);
   if (session) query.session(session);
   return query;

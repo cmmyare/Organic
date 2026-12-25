@@ -55,6 +55,19 @@ const menu_groups = [
     ],
   },
   {
+    title: 'Orders',
+    icon: 'cart',
+    sort_order: 27,
+    children: [
+      { title: 'Customer Orders', url: '/customer_order_list', sort_order: 1 },
+      { title: 'Add Customer Order', url: '/add_customer_order', is_hidden: true, sort_order: 11 },
+      { title: 'Edit Customer Order', url: '/edit_customer_order', is_hidden: true, sort_order: 12 },
+      { title: 'Customer Order Details', url: '/customer_order_details', is_hidden: true, sort_order: 13 },
+      { title: 'Confirm Customer Order', url: '/confirm_customer_order', is_hidden: true, sort_order: 14 },
+      { title: 'Cancel Customer Order', url: '/cancel_customer_order', is_hidden: true, sort_order: 15 },
+    ],
+  },
+  {
     title: 'Delivery',
     icon: 'truck',
     sort_order: 30,
