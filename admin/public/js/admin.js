@@ -137,7 +137,7 @@ $(document).on('submit', 'form.js_ajax_form', function (event) {
       $alert.removeClass('d-none').text(error.message);
       $.each(error.fields || {}, function (name, message) {
         if (name === 'menu_ids') return $form.find('.js_menu_ids_error').text(message);
-        $form.find('[name="' + name + '"]').addClass('is-invalid').siblings('.invalid-feedback').text(message);
+        $form.find('[name="' + name + '"]').addClass('is-invalid').siblings('.invalid-feedback').text(message).closest('details').prop('open', true);
       });
     })
     .always(function () { $submit.prop('disabled', false); });
@@ -193,6 +193,11 @@ $(document).on('change', '#zone_warehouse_id', async function () {
   }
 });
 
+// A closed section would hide the field that the browser wants to report.
+document.addEventListener('invalid', function (event) {
+  $(event.target).closest('details').prop('open', true);
+}, true);
+
 $(document).on('change', '#admin_type', function () {
   $('#permission_section').toggleClass('d-none', $(this).val() !== '1');
 });
@@ -205,9 +210,11 @@ $(function () {
     if ((!country || !region || country.tagName !== 'SELECT' || region.tagName !== 'SELECT') && !customer_type) continue;
     const city = form.elements.namedItem('city_id');
     const warehouse = form.elements.namedItem('warehouse_id');
+    const districts = [];
+    for (const name of ['district_id', 'source_district_id', 'destination_district_id']) districts.push(form.elements.namedItem(name));
     $(form).on('change', '[name="country_id"], [name="region_id"], [name="city_id"]', function (event) {
       if (event.target === country && event.originalEvent) region.value = '';
-      for (const select of [region, city, warehouse, customer_type]) {
+      for (const select of [region, city, warehouse, customer_type, ...districts]) {
         if (select?.tagName !== 'SELECT') continue;
         for (const option of select.options) {
           if (!option.value) continue;
@@ -218,10 +225,11 @@ $(function () {
             if (country?.value) visible = metadata.cityId === country.value;
             if (region?.value) visible = visible && metadata.parentId === region.value;
           }
-          if (select === warehouse || select === customer_type) {
+          if (select === warehouse || select === customer_type || districts.includes(select)) {
             if (country?.value) visible = metadata.cityId === country.value;
             if (region?.value) visible = visible && metadata.regionId === region.value;
             if (city?.value) visible = visible && metadata.parentId === city.value;
+            else if (select.dataset.needsCity) visible = false;
           }
           option.hidden = !visible;
           option.disabled = !visible;
@@ -1221,14 +1229,10 @@ $(function () {
       }
       $('#order_subtotal').text(money(quote.subtotal_cents));
       $('#order_delivery_fee').text(money(quote.delivery_fee_cents));
-      if (quote.is_free_delivery) $('#order_delivery_fee').text('Free');
       $('#order_total').text(money(quote.total_amount_cents));
-      let zone_text = '';
-      if (quote.zone) {
-        zone_text = quote.zone.name + ' · fee ' + money(quote.zone.delivery_fee_cents) + ' · minimum ' + money(quote.zone.minimum_order_amount_cents);
-        if (quote.zone.is_free_delivery_enabled) zone_text += ' · free from ' + money(quote.zone.free_delivery_minimum_cents);
-      }
-      $('#order_zone_info').text(zone_text);
+      let route_text = '';
+      if (quote.route) route_text = quote.route.source_district_name + ' → ' + quote.route.destination_district_name + ' · ' + money(quote.route.delivery_fee_cents);
+      $('#order_route_info').text(route_text);
       const messages = quote.issues.map((issue) => issue.message);
       if (positions.length < rows.children('.js_order_item').length) messages.push('Complete every product row or remove it.');
       if (!messages.length) messages.push('Ready to confirm. Stock is reserved only after the final confirmation.');
@@ -1270,11 +1274,11 @@ $(function () {
       $('#order_customer_info').text([data.city, data.region, data.country, data.classification].join(' · '));
       address.empty().append($('<option>').val('').text('Choose an address')).prop('disabled', false);
       for (const row of data.addresses) {
-        let label = row.unique_id + ' · ' + row.address_name + ' · ';
-        if (row.delivery_zone_id) label += row.delivery_zone_id.name;
-        else label += 'outside coverage';
+        let label = row.address_name + ' · ' + row.address;
+        if (row.district) label = row.address_name + ' · ' + row.district + ' · ' + row.address;
+        if (!row.is_deliverable) label += ' (delivery unavailable)';
         address.append($('<option>').val(row._id).text(label));
-        if (row.is_default && row.delivery_zone_id && !form.dataset.id) address.val(row._id);
+        if (row.is_default && row.is_deliverable && !form.dataset.id) address.val(row._id);
       }
       warehouse.empty().append($('<option>').val('').text('Choose a warehouse')).prop('disabled', false);
       for (const row of data.warehouses) warehouse.append($('<option>').val(row._id).text(row.name));
@@ -1284,6 +1288,7 @@ $(function () {
         if (saved_id && select.find('option[value="' + saved_id + '"]').length) select.val(saved_id);
         select[0].dataset.savedId = '';
       }
+      $('#order_warehouse_field').toggleClass('d-none', data.warehouses.length < 2);
       submit.prop('disabled', false);
       refresh_rows();
       load_quote();

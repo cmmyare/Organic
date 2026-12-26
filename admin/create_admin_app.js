@@ -25,6 +25,8 @@ import geography_routes from './routes/geography.js';
 import customer_routes from './routes/customer.js';
 import customer_order_routes from './routes/customer_order.js';
 import delivery_zone_routes from './routes/delivery_zone.js';
+import delivery_route_routes from './routes/delivery_route.js';
+import district_routes from './routes/district.js';
 
 const admin_dir = path.dirname(fileURLToPath(import.meta.url));
 const node_modules_dir = path.join(admin_dir, '..', 'node_modules');
@@ -129,6 +131,8 @@ export function create_admin_app({
   geography_routes(app);
   customer_routes(app);
   delivery_zone_routes(app);
+  delivery_route_routes(app);
+  district_routes(app);
   customer_order_routes(app);
 
   app.use((req, res) => {

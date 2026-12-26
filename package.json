@@ -24,6 +24,7 @@
     "city:backfill": "node scripts/seed/backfill_city_ids.js",
     "storage:migrate": "node scripts/seed/migrate_storage.js",
     "purchase:migrate_ids": "node scripts/seed/migrate_purchase_ids.js",
+    "districts:report": "node scripts/seed/report_districts.js",
     "regions:migrate": "node scripts/seed/migrate_regions.js"
   },
   "nodemonConfig": {

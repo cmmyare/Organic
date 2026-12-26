@@ -195,6 +195,8 @@ The expiry date remains valid until midnight starting the following day in the c
 >
 > A customer owns its addresses, and at most one active address is the default. Locations are GeoJSON points in `[longitude, latitude]` order. Delivery zones are non-overlapping city polygons with a fee, minimum order and optional free-delivery threshold in integer cents. The server detects the zone from the coordinates. Outside every active zone, delivery is unavailable. Moving a customer to another region needs a future controlled workflow with approval, address review and an audit record. Orders (§08) will call `shared/services/delivery.js` again at checkout and snapshot the address, zone, fee and thresholds.
 
+> **Changed 2026-12-26 (Day 11.1).** Delivery is priced by district. Each warehouse and customer address has a district, and a delivery route holds the fee from the warehouse district to the address district. Without an active route, delivery is unavailable. Coordinates are optional, and the map zones are hidden and no longer price orders.
+
 Customers: E.164 phone unique, name, locale, type INDIVIDUAL/BUSINESS, active, optional business profile.
 Addresses: label, district, zone_id, text, confirmed lat/lon, contact, default; ownership enforced. Zone: name,
 `fee_cents`, active, optional windows/capacity, service area. Server validates serviceability.
@@ -213,7 +215,7 @@ valid transitions only, history recorded. Pre-dispatch cancel releases stock (+ 
 failed/return flow. Weight deviations need approved revised quote/refund. No automatic substitutes.
 Admin lists: All, Today, Pending, Preparing, Dispatch, Completed, Exceptions.
 
-> **Implemented 2026-12-25 (Day 11).** Admin ONE_TIME orders in `customer_orders`: DRAFT → CONFIRMED or CANCELLED, and CONFIRMED → CANCELLED. Confirmation reserves stock by FEFO from one warehouse, all or nothing, and physical stock does not change. Cancellation releases the saved allocations once. Orders snapshot the customer, address, zone, prices, fee and total. Reservations use the existing `stock_movements` ledger. Preparation, dispatch, payments, contracts, schedules and customer-app orders are not built.
+> **Implemented 2026-12-25 (Day 11).** Admin ONE_TIME orders in `customer_orders`: DRAFT → CONFIRMED or CANCELLED, and CONFIRMED → CANCELLED. Confirmation reserves stock by FEFO from one warehouse, all or nothing, and physical stock does not change. Cancellation releases the saved allocations once. Orders snapshot the customer, address, delivery route, prices, fee and total. Orders made before Day 11.1 keep their zone snapshot. Reservations use the existing `stock_movements` ledger. Preparation, dispatch, payments, contracts, schedules and customer-app orders are not built.
 
 ## 09. Recurring schedules and pricing
 

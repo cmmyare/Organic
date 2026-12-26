@@ -42,20 +42,33 @@ const customer_snapshot_schema = new mongoose.Schema({
   account_classification: { type: String, enum: ['PERSONAL', 'BUSINESS'], required: true },
 }, { _id: false });
 
+const location_schema = new mongoose.Schema({
+  type: { type: String, enum: ['Point'], required: true },
+  coordinates: { type: [Number], required: true },
+}, { _id: false });
+
 const address_snapshot_schema = new mongoose.Schema({
   unique_id: { type: String, required: true },
   address_name: { type: String, required: true },
   address: { type: String, required: true },
   landmark: { type: String, default: '' },
-  location: {
-    type: { type: String, enum: ['Point'], required: true },
-    coordinates: { type: [Number], required: true },
-  },
+  district_id: { type: object_id, ref: 'district', default: null },
+  district_name: { type: String, default: null },
+  location: { type: location_schema, default: null },
   contact_name: { type: String, default: '' },
   contact_phone: { type: String, default: null },
   delivery_instructions: { type: String, default: '' },
 }, { _id: false });
 
+const route_snapshot_schema = new mongoose.Schema({
+  source_district_id: { type: object_id, ref: 'district', required: true },
+  source_district_name: { type: String, required: true },
+  destination_district_id: { type: object_id, ref: 'district', required: true },
+  destination_district_name: { type: String, required: true },
+  delivery_fee_cents: integer,
+}, { _id: false });
+
+// Orders created before delivery routes keep their zone snapshot.
 const zone_snapshot_schema = new mongoose.Schema({
   unique_id: { type: String, required: true },
   name: { type: String, required: true },
@@ -77,6 +90,8 @@ const customer_order_schema = new mongoose.Schema({
   customer_snapshot: { type: customer_snapshot_schema, required: true },
   customer_address_id: { type: object_id, ref: 'customer_address', default: null },
   address_snapshot: { type: address_snapshot_schema, default: null },
+  delivery_route_id: { type: object_id, ref: 'delivery_route', default: null },
+  route_snapshot: { type: route_snapshot_schema, default: null },
   delivery_zone_id: { type: object_id, ref: 'delivery_zone', default: null },
   zone_snapshot: { type: zone_snapshot_schema, default: null },
   warehouse_id: { type: object_id, ref: 'warehouse', default: null },

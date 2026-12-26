@@ -11,6 +11,9 @@ const menu_groups = [
     sort_order: 5,
     children: [
       { title: 'Cities', url: '/city_list', sort_order: 1 },
+      { title: 'Districts', url: '/district_list', sort_order: 2 },
+      { title: 'Add District', url: '/add_district', is_hidden: true, sort_order: 20 },
+      { title: 'Edit District', url: '/edit_district', is_hidden: true, sort_order: 21 },
       { title: 'Add City', url: '/add_city', is_hidden: true, sort_order: 11 },
       { title: 'Edit City', url: '/edit_city', is_hidden: true, sort_order: 12 },
       { title: 'City Details', url: '/city_details', is_hidden: true, sort_order: 13 },
@@ -72,7 +75,10 @@ const menu_groups = [
     icon: 'truck',
     sort_order: 30,
     children: [
-      { title: 'Delivery Zones', url: '/delivery_zone_list', sort_order: 1 },
+      { title: 'Delivery Routes', url: '/delivery_route_list', sort_order: 1 },
+      { title: 'Add Delivery Route', url: '/add_delivery_route', is_hidden: true, sort_order: 2 },
+      { title: 'Edit Delivery Route', url: '/edit_delivery_route', is_hidden: true, sort_order: 3 },
+      { title: 'Delivery Zones', url: '/delivery_zone_list', is_hidden: true, sort_order: 10 },
       { title: 'Add Delivery Zone', url: '/add_delivery_zone', is_hidden: true, sort_order: 11 },
       { title: 'Edit Delivery Zone', url: '/edit_delivery_zone', is_hidden: true, sort_order: 12 },
       { title: 'Delivery Zone Details', url: '/delivery_zone_details', is_hidden: true, sort_order: 13 },
@@ -171,7 +177,10 @@ export async function seed_menus() {
         { $setOnInsert: { type: 'child', parent_menu: parent.value._id, ...child } },
         options,
       );
-      if (!result.lastErrorObject.updatedExisting) created += 1;
+      if (result.lastErrorObject.updatedExisting) continue;
+      created += 1;
+      // Delivery routes replace the map zones. The zone menus and their grants stay, and a later change in Menu List is kept.
+      if (child.url === '/delivery_route_list') await Menu.updateOne({ url: '/delivery_zone_list' }, { $set: { is_hidden: true } });
     }
     total += children.length + 1;
   }

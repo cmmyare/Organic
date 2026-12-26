@@ -1,5 +1,5 @@
 <%- include('../partials/layout_start') %>
-<% const point = address?.location.coordinates; %>
+<% const point = address?.location?.coordinates; %>
 <div class="origin-form-header"><h1><%= title %> <span class="small text-secondary"><%= customer.first_name %> <%= customer.last_name %></span></h1><button type="submit" form="customer_address_navigation" class="btn btn-sm btn-outline-secondary">Back to addresses</button></div>
 <form class="origin-panel js_ajax_form" data-url="<%= address ? '/update_customer_address' : '/save_customer_address' %>" data-redirect="/customer_list" data-post-redirect="customer_address_navigation">
   <div class="form_alert alert alert-danger d-none" role="alert"></div>
@@ -11,25 +11,30 @@
     ]) { %>
       <div class="col-md-4"><label class="form-label" for="address_<%= label.toLowerCase() %>"><%= label %></label><input class="form-control" id="address_<%= label.toLowerCase() %>" value="<%= value ?? '—' %>" readonly></div>
     <% } %>
-    <% for (const [name, label, type, limit, required] of [
-      ['address_name', 'Address Name', 'text', 60, true], ['address', 'Address Description', 'text', 300, true], ['landmark', 'Landmark (optional)', 'text', 150, false],
-      ['contact_name', 'Contact Person (optional)', 'text', 100, false], ['contact_phone', 'Contact Phone (optional)', 'tel', 30, false], ['delivery_instructions', 'Delivery Instructions (optional)', 'text', 500, false],
+    <div class="col-md-4"><label class="form-label" for="district_id">District</label>
+      <select class="form-select" id="district_id" name="district_id" required>
+        <option value="">Choose a district</option>
+        <% for (const row of districts) { %><option value="<%= row._id %>" <% if (String(address?.district_id) === String(row._id)) { %>selected<% } %>><%= row.name %><% if (!row.is_active) { %> (inactive)<% } %></option><% } %>
+      </select><div class="invalid-feedback"></div>
+      <% if (!districts.length) { %><div class="form-text">This city has no active districts. Add them in Settings → Districts.</div><% } %>
+    </div>
+    <% for (const [name, label, type, limit, required, size] of [
+      ['address_name', 'Address Name', 'text', 60, true, 4], ['landmark', 'Landmark (optional)', 'text', 150, false, 4], ['address', 'Neighborhood / Detailed Address', 'text', 300, true, 12],
+      ['contact_name', 'Contact Person (if different)', 'text', 100, false, 4], ['contact_phone', 'Contact Phone (optional)', 'tel', 30, false, 4], ['delivery_instructions', 'Delivery Instructions (optional)', 'text', 500, false, 4],
     ]) { %>
-      <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+      <div class="col-md-<%= size %>"><label class="form-label" for="<%= name %>"><%= label %></label>
         <input class="form-control" id="<%= name %>" name="<%= name %>" type="<%= type %>" maxlength="<%= limit %>" value="<%= address?.[name] ?? '' %>" <% if (required) { %>required<% } %>><div class="invalid-feedback"></div>
       </div>
     <% } %>
-    <div class="col-12">
-      <p class="form-label mb-1">Map Location</p>
-      <div id="origin_map" class="origin-map" data-tile-url="<%= map_tile_url %>" data-tile-attribution="<%= map_attribution %>" data-mode="pin" data-city-id="<%= customer.city_id._id %>" role="application" aria-label="Map. Click to place the delivery location."></div>
-      <div class="form-text js_map_message">Click the map to place the pin, or enter the coordinates.</div>
-    </div>
-    <% for (const [name, label, value] of [['latitude', 'Latitude', point?.[1]], ['longitude', 'Longitude', point?.[0]]]) { %>
-      <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label><input class="form-control" id="<%= name %>" name="<%= name %>" inputmode="decimal" maxlength="20" value="<%= value ?? '' %>" required><div class="invalid-feedback"></div></div>
-    <% } %>
-    <div class="col-md-4 align-self-end pb-2"><strong class="js_location_result" role="status">Delivery zone: not checked</strong></div>
     <div class="col-md-4"><input class="form-check-input" type="checkbox" id="is_default" name="is_default" <% if (address?.is_default) { %>checked<% } %>> <label class="form-check-label" for="is_default">Default address</label><div class="invalid-feedback d-block"></div></div>
     <div class="col-md-4"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <% if (address?.is_active !== false) { %>checked<% } %>> <label class="form-check-label" for="is_active">Active</label></div>
+    <details class="col-12"><summary class="small text-secondary">Map coordinates (optional)</summary>
+      <div class="row g-3 pt-2">
+        <% for (const [name, label, value] of [['latitude', 'Latitude', point?.[1]], ['longitude', 'Longitude', point?.[0]]]) { %>
+          <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label><input class="form-control" id="<%= name %>" name="<%= name %>" inputmode="decimal" maxlength="20" value="<%= value ?? '' %>"><div class="invalid-feedback"></div></div>
+        <% } %>
+      </div>
+    </details>
   </div>
   <div class="origin-form-footer"><button type="submit" form="customer_address_navigation" class="btn btn-outline-secondary">Cancel</button><button type="submit" class="btn btn-origin">Save Address</button></div>
 </form>

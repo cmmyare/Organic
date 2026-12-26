@@ -4,7 +4,7 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import request from 'supertest';
 import mongoose from 'mongoose';
-import { test_geography } from './geography_fixture.js';
+import { test_district, test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { createHash } from 'node:crypto';
 import { get_config } from '../../shared/config/env.js';
@@ -91,6 +91,7 @@ test('master data seed is idempotent: Fruits, Vegetables, PCS, KG and no Fish', 
   const city = await City.findOne({ code: 'MGQ' }).lean();
   assert.deepEqual(city.storage_types, []);
   ids.city = String(city._id);
+  ids.district = await test_district(ids.city);
   ids.fruits = String((await Category.findOne({ name_en: 'Fruits' }).lean())._id);
   ids.vegetables = String((await Category.findOne({ name_en: 'Vegetables' }).lean())._id);
   ids.kg = String(kg._id);
@@ -173,21 +174,21 @@ test('unit creation, duplicate codes and COUNT/WEIGHT rules', async () => {
 
 test('warehouse codes are sequential, ignore submitted codes and stay fixed on edit', async () => {
   const owner = await sign_in(owner_email);
-  const main = await post_json(owner, '/save_warehouse_details', { name: 'Mogadishu Main', code: 'mgq-01', city_id: ids.city, contact_phone: '+252 61 1234567' });
+  const main = await post_json(owner, '/save_warehouse_details', { name: 'Mogadishu Main', code: 'mgq-01', city_id: ids.city, district_id: ids.district, contact_phone: '+252 61 1234567' });
   assert.equal(main.status, 201);
   ids.main = main.body.data.id;
   assert.equal((await Warehouse.findById(ids.main).lean()).code, 'WRH-1');
 
-  const duplicate = await post_json(owner, '/save_warehouse_details', { name: 'Copy', code: 'MGQ-01', city_id: ids.city });
+  const duplicate = await post_json(owner, '/save_warehouse_details', { name: 'Copy', code: 'MGQ-01', city_id: ids.city, district_id: ids.district });
   assert.equal(duplicate.status, 201);
   assert.equal(duplicate.body.data.code, 'WRH-2');
   ids.secondary = duplicate.body.data.id;
-  await post_json(owner, '/update_warehouse_details', { id: ids.main, name: 'Mogadishu Main', city_id: ids.city, code: 'OVERRIDE' }).expect(200);
+  await post_json(owner, '/update_warehouse_details', { id: ids.main, name: 'Mogadishu Main', city_id: ids.city, district_id: ids.district, code: 'OVERRIDE' }).expect(200);
   assert.equal((await Warehouse.findById(ids.main).lean()).code, 'WRH-1');
   const bad = await post_json(owner, '/save_warehouse_details', { name: '', code: 'x', contact_phone: 'call me' });
-  assert.deepEqual(Object.keys(bad.body.error.fields).sort(), ['city_id', 'contact_phone', 'name']);
+  assert.deepEqual(Object.keys(bad.body.error.fields).sort(), ['city_id', 'contact_phone', 'district_id', 'name']);
 
-  const closed = await post_json(owner, '/save_warehouse_details', { name: 'Old Depot', code: 'OLD-01', city_id: ids.city, is_active: false });
+  const closed = await post_json(owner, '/save_warehouse_details', { name: 'Old Depot', code: 'OLD-01', city_id: ids.city, district_id: ids.district, is_active: false });
   assert.equal(closed.status, 201);
   ids.closed = closed.body.data.id;
   assert.equal(closed.body.data.code, 'WRH-3');
@@ -243,7 +244,7 @@ test('city storage type names, active states and IDs are saved together and refe
   const city = await City.findById(created.body.data.id).lean();
   assert.deepEqual(city.storage_types, []);
   await owner.agent.post('/edit_city').type('form').send({ _csrf: owner.csrf, id: String(city._id) }).expect(200).expect(/Storage Types/);
-  const other = await post_json(owner, '/save_warehouse_details', { name: 'Berbera Warehouse', city_id: city._id }).expect(201);
+  const other = await post_json(owner, '/save_warehouse_details', { name: 'Berbera Warehouse', city_id: city._id, district_id: await test_district(city._id) }).expect(201);
   const other_warehouse = other.body.data.id;
   await owner.agent.get('/get_storage_types?warehouse_id=' + other_warehouse).expect(200).expect({ success: true, data: { storage_types: [] } });
   const mogadishu = await City.findById(ids.city).lean();
@@ -290,7 +291,7 @@ test('concurrent warehouse and storage zone submissions allocate independent uni
   const warehouse_requests = [];
   const zone_requests = [];
   for (let index = 1; index <= 5; index += 1) {
-    warehouse_requests.push(post_json(owner, '/save_warehouse_details', { name: 'Warehouse ' + index, city_id: ids.city }).expect(201));
+    warehouse_requests.push(post_json(owner, '/save_warehouse_details', { name: 'Warehouse ' + index, city_id: ids.city, district_id: ids.district }).expect(201));
     zone_requests.push(post_json(owner, '/save_storage_zone_details', { name: 'Receiving ' + index, warehouse_id: ids.main, storage_type_id: ids.receiving_type }).expect(201));
   }
   const [warehouses, zones] = await Promise.all([Promise.all(warehouse_requests), Promise.all(zone_requests)]);
@@ -429,9 +430,9 @@ test('Sub Admin: only granted pages and AJAX actions; hidden grants enable add p
   await Admin.updateOne({ email_normalized: clerk_email }, { $push: { additional_url_array: { $each: [ids['/add_category'], ids['/add_warehouse']] } } });
   await clerk.agent.get('/add_category').expect(403);
   await clerk.agent.get('/add_warehouse').expect(200);
-  const created = await post_json(clerk, '/save_warehouse_details', { name: 'Clerk Warehouse', city_id: ids.city });
+  const created = await post_json(clerk, '/save_warehouse_details', { name: 'Clerk Warehouse', city_id: ids.city, district_id: ids.district });
   assert.equal(created.status, 201);
-  await post_json(clerk, '/update_warehouse_details', { id: created.body.data.id, name: 'Edited Warehouse', city_id: ids.city }).expect(403);
+  await post_json(clerk, '/update_warehouse_details', { id: created.body.data.id, name: 'Edited Warehouse', city_id: ids.city, district_id: ids.district }).expect(403);
   const again = await clerk.agent.get('/category_list');
   assert.doesNotMatch(again.text, /class="nav-link[^"]*" href="\/add_category"/, 'hidden menu never in the sidebar');
 });

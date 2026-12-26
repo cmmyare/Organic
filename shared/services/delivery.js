@@ -1,8 +1,19 @@
 import { CustomerAddress } from '../models/customer_address.js';
+import { DeliveryRoute } from '../models/delivery_route.js';
 import { DeliveryZone } from '../models/delivery_zone.js';
+import { Warehouse } from '../models/warehouse.js';
 import { boundary_contains } from '../utils/geo.js';
 
 const search_margin = 0.01;
+
+// Sets `routes` on each address: the active routes from the districts of the city's active warehouses.
+export async function add_address_routes(city_id, addresses) {
+  const source_ids = await Warehouse.distinct('district_id', { city_id, is_active: true, district_id: { $ne: null } });
+  const routes = await DeliveryRoute.find({ city_id, is_active: true, source_district_id: { $in: source_ids } }).lean();
+  for (const address of addresses) {
+    address.routes = routes.filter((route) => address.district_id && route.destination_district_id.equals(address.district_id._id));
+  }
+}
 
 function search_area(points) {
   const longitudes = points.map((point) => point[0]);
@@ -28,6 +39,7 @@ export async function refresh_address_zones(zone, session) {
   const zones = await DeliveryZone.find({ city_id: zone.city_id, is_active: true }).select('boundary').sort({ created_at: 1, _id: 1 }).session(session).lean();
   const changes = [];
   for (const address of addresses) {
+    if (!address.location) continue;
     const delivery_zone_id = zones.find((row) => boundary_contains(row.boundary, address.location.coordinates))?._id ?? null;
     if (String(delivery_zone_id) === String(address.delivery_zone_id)) continue;
     changes.push({ updateOne: { filter: { _id: address._id }, update: { $set: { delivery_zone_id } } } });

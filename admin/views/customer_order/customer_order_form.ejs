@@ -14,12 +14,12 @@
       </div>
       <div class="col-md-6"><label class="form-label" for="order_address">Delivery address</label>
         <select class="form-select" id="order_address" name="customer_address_id" data-saved-id="<%= order?.customer_address_id ?? '' %>" disabled><option value="">Choose a customer first</option></select>
-        <div class="form-text" id="order_zone_info"></div>
+        <div class="form-text" id="order_route_info"></div>
       </div>
-      <div class="col-md-6"><label class="form-label" for="order_warehouse">Warehouse</label>
+      <div class="col-md-6 d-none" id="order_warehouse_field"><label class="form-label" for="order_warehouse">Warehouse</label>
         <select class="form-select" id="order_warehouse" name="warehouse_id" data-saved-id="<%= order?.warehouse_id ?? '' %>" disabled><option value="">Choose a customer first</option></select>
       </div>
-      <div class="col-md-6"><label class="form-label" for="order_notes">Notes</label>
+      <div class="col-md-6"><label class="form-label" for="order_notes">Notes (optional)</label>
         <textarea class="form-control" id="order_notes" name="notes" rows="1" maxlength="1000"><%= order?.notes ?? '' %></textarea>
       </div>
     </div>
@@ -29,10 +29,10 @@
       <h2 class="h5 mb-0">Order Items</h2><button type="button" class="btn btn-origin btn-sm js_add_order_item" disabled>+ Add Item</button>
     </div>
     <div class="table-responsive"><table class="table table-sm origin-table origin-order-items align-middle">
-      <thead><tr><th scope="col">Product</th><th scope="col">Selling Unit</th><th scope="col">Available Stock</th><th scope="col">Quantity</th><th scope="col">Unit Price</th><th scope="col">Line Total</th><th scope="col">Action</th></tr></thead>
+      <thead><tr><th scope="col">Product</th><th scope="col">Available Stock</th><th scope="col">Selling Unit</th><th scope="col">Quantity</th><th scope="col">Unit Price</th><th scope="col">Total</th><th scope="col">Action</th></tr></thead>
       <tbody id="order_items"><% for (const item of order?.items ?? []) { %><%- include('item_row', { item }) %><% } %></tbody>
     </table></div>
-    <p class="text-secondary text-center mb-0" id="order_items_empty">Choose a customer and warehouse, then add products.</p>
+    <p class="text-secondary text-center mb-0" id="order_items_empty">Choose a customer, then add products.</p>
     <template id="order_item_template"><%- include('item_row', { item: null }) %></template>
   </section>
   <div class="row g-3">

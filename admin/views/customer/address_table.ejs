@@ -1,5 +1,5 @@
 <div class="origin-table-wrap"><div class="table-responsive"><table class="table table-sm table-hover align-middle origin-table">
-  <thead><tr><th>Address ID</th><th>Address</th><th>Contact</th><th>Location</th><th>Delivery Zone</th><th>Default</th><th>Status</th><th>Action</th></tr></thead>
+  <thead><tr><th>Address ID</th><th>Address</th><th>Contact</th><th>District</th><th>Delivery</th><th>Default</th><th>Status</th><th>Action</th></tr></thead>
   <tbody>
     <% if (!addresses.length) { %><tr><td colspan="8" class="text-center text-secondary py-4">No delivery addresses yet.</td></tr><% } %>
     <% for (const row of addresses) { %>
@@ -8,9 +8,8 @@
         <td><%= row.address_name %><div class="small text-secondary"><%= row.address %><% if (row.landmark) { %> · <%= row.landmark %><% } %></div>
           <% if (row.delivery_instructions) { %><div class="small text-secondary"><%= row.delivery_instructions %></div><% } %></td>
         <td><%= row.contact_name || '—' %><% if (row.contact_phone) { %><div class="small text-secondary"><%= row.contact_phone %></div><% } %></td>
-        <td class="text-nowrap small"><%= row.location.coordinates[1] %>, <%= row.location.coordinates[0] %></td>
-        <td><% if (row.delivery_zone_id) { %><%= row.delivery_zone_id.name %><div class="small text-secondary"><%= row.delivery_zone_id.unique_id %></div>
-          <% } else { %><span class="origin-status-bad">Outside coverage</span><div class="small text-secondary"><%= outside_coverage %></div><% } %></td>
+        <td><% if (row.district_id) { %><%= row.district_id.name %><% } else { %><span class="origin-status-bad">Not assigned</span><% } %></td>
+        <td class="text-nowrap"><% if (row.routes.length === 1) { %><%= format_money(row.routes[0].delivery_fee_cents, row.routes[0].currency) %><% } else if (row.routes.length) { %>Depends on warehouse<% } else { %><span class="origin-status-bad">Delivery unavailable</span><% } %></td>
         <td><%= row.is_default ? 'Yes' : 'No' %></td>
         <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>
         <td><% if (admin.type === 0 || allowed_urls.has('/edit_customer_address')) { %>

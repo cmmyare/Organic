@@ -1,0 +1,21 @@
+<%- include('../partials/layout_start') %>
+<% const location = district ?? admin; %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/district_list">Back to list</a></div>
+<form class="origin-panel js_ajax_form" data-url="<%= district ? '/update_district_details' : '/save_district_details' %>" data-redirect="/district_list">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (district) { %><input type="hidden" name="id" value="<%= district._id %>"><% } %>
+  <div class="row g-3">
+    <%- include('../partials/geography_fields', { column: 'col-md-4', country_id: location.country_id, region_id: location.region_id, locked: Boolean(district) || !admin.can_view_all_regions }) %>
+    <div class="col-md-4"><label class="form-label" for="city_id">City</label>
+      <select class="form-select" id="city_id" name="city_id" required <% if (district) { %>disabled<% } %>>
+        <option value="">Choose a city</option>
+        <% for (const city of cities) { %><option value="<%= city._id %>" data-parent-id="<%= city.region_id %>" data-city-id="<%= city.country_id %>" <% if (district?.city_id.equals(city._id)) { %>selected<% } %>><%= city.name_en %></option><% } %>
+      </select><div class="invalid-feedback"></div>
+    </div>
+    <div class="col-md-4"><label class="form-label" for="name">District Name</label>
+      <input class="form-control" id="name" name="name" maxlength="100" value="<%= district?.name ?? '' %>" autocomplete="off" required><div class="invalid-feedback"></div></div>
+    <div class="col-md-4 align-self-end pb-2"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <% if (district?.is_active !== false) { %>checked<% } %>> <label class="form-check-label" for="is_active">Active</label></div>
+  </div>
+  <div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/district_list">Cancel</a><button type="submit" class="btn btn-origin">Save District</button></div>
+</form>
+<%- include('../partials/layout_end') %>

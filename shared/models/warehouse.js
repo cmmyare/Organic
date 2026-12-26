@@ -8,6 +8,7 @@ const warehouse_schema = new mongoose.Schema(
     address: { type: String, trim: true, default: null, maxlength: 300 },
     city: { type: String, trim: true, default: null, maxlength: 100 },
     city_id: { type: mongoose.Schema.Types.ObjectId, ref: 'city', default: null },
+    district_id: { type: mongoose.Schema.Types.ObjectId, ref: 'district', default: null },
     contact_name: { type: String, trim: true, default: null, maxlength: 100 },
     contact_phone: { type: String, trim: true, default: null, maxlength: 20 },
     description: { type: String, trim: true, default: null, maxlength: 500 },

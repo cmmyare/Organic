@@ -9,7 +9,8 @@ import { City } from '../../shared/models/city.js';
 import { Customer } from '../../shared/models/customer.js';
 import { CustomerAddress } from '../../shared/models/customer_address.js';
 import { CustomerOrder, customer_order_statuses } from '../../shared/models/customer_order.js';
-import { DeliveryZone } from '../../shared/models/delivery_zone.js';
+import { DeliveryRoute } from '../../shared/models/delivery_route.js';
+import { District } from '../../shared/models/district.js';
 import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { Menu } from '../../shared/models/menu.js';
 import { Product } from '../../shared/models/product.js';
@@ -22,7 +23,7 @@ import { Supplier } from '../../shared/models/supplier.js';
 import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 
-const stages = ['setup', 'purchases', 'receipts', 'customers', 'orders'];
+const stages = ['setup', 'districts', 'purchases', 'receipts', 'customers', 'orders'];
 const { values: options } = parseArgs({ options: { database: { type: 'string' }, stage: { type: 'string' }, verify: { type: 'boolean' } } });
 const config = get_config();
 const database = new URL(config.MONGO_URI).pathname.slice(1);
@@ -99,10 +100,11 @@ function day_text(offset) {
 
 const read_urls = ['/dashboard', '/stock_overview', '/inventory_batch_list', '/inventory_batch_details', '/quality_hold_list', '/expiry_monitoring',
   '/stock_movement_list', '/stock_movement_details', '/customer_list', '/customer_details', '/customer_address_list', '/delivery_zone_list', '/delivery_zone_details',
-  '/customer_order_list', '/customer_order_details'];
+  '/district_list', '/delivery_route_list', '/customer_order_list', '/customer_order_details'];
 const edit_urls = [...read_urls, '/adjust_stock', '/stock_adjustment_list', '/stock_adjustment_details', '/register_wastage', '/wastage_list',
   '/wastage_details', '/inspect_quality_hold', '/quality_inspection_details', '/add_customer', '/edit_customer', '/add_customer_address', '/edit_customer_address',
-  '/add_delivery_zone', '/edit_delivery_zone', '/add_customer_order', '/edit_customer_order', '/confirm_customer_order', '/cancel_customer_order'];
+  '/add_delivery_zone', '/edit_delivery_zone', '/add_district', '/edit_district', '/add_delivery_route', '/edit_delivery_route', '/add_customer_order', '/edit_customer_order', '/confirm_customer_order', '/cancel_customer_order'];
+const district_urls = ['/district_list', '/add_district', '/edit_district', '/delivery_route_list', '/add_delivery_route', '/edit_delivery_route'];
 const day_11_urls = ['/customer_order_list', '/add_customer_order', '/edit_customer_order', '/customer_order_details', '/confirm_customer_order', '/cancel_customer_order'];
 const day_10_urls = ['/customer_list', '/add_customer', '/edit_customer', '/customer_details', '/customer_address_list', '/add_customer_address', '/edit_customer_address',
   '/delivery_zone_list', '/add_delivery_zone', '/edit_delivery_zone', '/delivery_zone_details'];
@@ -139,6 +141,47 @@ async function find_locations() {
   return { south, central };
 }
 
+const district_plans = {
+  south: ['Hodan', 'Hawlwadaag', 'Warta Nabada', 'Wadajir', 'Dayniile', 'Hamar Weyne', 'Boondheere', 'Abdiaziz'],
+  central: ['Garsoor', 'Israac'],
+};
+
+// Boondheere and Abdiaziz have no route, so delivery is unavailable there.
+const route_plans = [
+  { city: 'south', from: 'Hodan', to: 'Hodan', fee: '0.50' }, { city: 'south', from: 'Hodan', to: 'Hawlwadaag', fee: '1.00' },
+  { city: 'south', from: 'Hodan', to: 'Warta Nabada', fee: '1.50' }, { city: 'south', from: 'Hodan', to: 'Wadajir', fee: '1.50' },
+  { city: 'south', from: 'Hodan', to: 'Dayniile', fee: '2.00' }, { city: 'south', from: 'Hodan', to: 'Hamar Weyne', fee: '1.25', is_active: false },
+  { city: 'south', from: 'Hawlwadaag', to: 'Hodan', fee: '1.20' }, { city: 'central', from: 'Garsoor', to: 'Israac', fee: '1.00' },
+];
+
+async function ensure_district(city, name) {
+  return ensure('district', () => District.findOne({ city_id: city._id, name }).lean(), '/save_district_details', { city_id: String(city._id), name, is_active: true });
+}
+
+async function ensure_warehouse(city, name, district) {
+  const city_id = String(city._id);
+  const district_id = String(district._id);
+  const warehouse = await ensure('warehouse', () => Warehouse.findOne({ city_id, name }).lean(), '/save_warehouse_details', { city_id, district_id, name });
+  if (warehouse.district_id) return warehouse;
+  const { address, contact_name, contact_phone, description } = warehouse;
+  await send('/update_warehouse_details', { id: String(warehouse._id), city_id, district_id, name, address, contact_name, contact_phone, description });
+  record('warehouse_district', true);
+  return Warehouse.findById(warehouse._id).lean();
+}
+
+async function setup_districts(cities) {
+  for (const [key, names] of Object.entries(district_plans)) {
+    for (const name of names) await ensure_district(cities[key], name);
+  }
+  for (const plan of route_plans) {
+    const city_id = String(cities[plan.city]._id);
+    const source = await District.findOne({ city_id, name: plan.from }).lean();
+    const destination = await District.findOne({ city_id, name: plan.to }).lean();
+    const route = { city_id, source_district_id: String(source._id), destination_district_id: String(destination._id) };
+    await ensure('delivery_route', () => DeliveryRoute.findOne(route).lean(), '/save_delivery_route', { ...route, delivery_fee: plan.fee, is_active: plan.is_active !== false });
+  }
+}
+
 async function setup_day_09(south) {
   let city = await ensure('city', () => City.findOne({ code: 'DEMO-D09' }).lean(), '/save_city_details', {
     country_id: String(south.country_id), region_id: String(south.region_id), name_en: 'ORIGIN DEMO D09 City', name_so: 'ORIGIN DEMO D09 Magaalo',
@@ -153,8 +196,7 @@ async function setup_day_09(south) {
     city = await City.findById(city._id).lean();
   }
   const city_id = String(city._id);
-  const warehouse = await ensure('warehouse', () => Warehouse.findOne({ city_id, name: 'ORIGIN DEMO D09 Warehouse' }).lean(),
-    '/save_warehouse_details', { city_id, name: 'ORIGIN DEMO D09 Warehouse' });
+  const warehouse = await ensure_warehouse(city, 'ORIGIN DEMO D09 Warehouse', await ensure_district(city, 'ORIGIN DEMO D09 District'));
   for (const [index, name] of ['ORIGIN DEMO D09 Dry Zone', 'ORIGIN DEMO D09 Hold Zone'].entries()) {
     await ensure('storage_zone', () => StorageZone.findOne({ warehouse_id: warehouse._id, name }).lean(), '/save_storage_zone_details',
       { warehouse_id: String(warehouse._id), name, storage_type_id: String(city.storage_types[index]._id) });
@@ -251,21 +293,14 @@ async function ensure_customer_types(city, types, [latitude, longitude]) {
   return City.findById(city._id).lean();
 }
 
-const zone_plans = [
-  { city: 'south', name: 'ORIGIN DEMO D10 Zone A', box: [45.3, 2.03, 45.32, 2.05], fee: '1.00', minimum: '5.00', free: '20.00', is_active: true },
-  { city: 'south', name: 'ORIGIN DEMO D10 Zone B', box: [45.32, 2.03, 45.34, 2.05], fee: '2.50', minimum: '5.00', free: '', is_active: true },
-  { city: 'south', name: 'ORIGIN DEMO D10 Zone C Inactive', box: [45.34, 2.03, 45.36, 2.05], fee: '1.75', minimum: '5.00', free: '', is_active: false },
-  { city: 'central', name: 'ORIGIN DEMO D10 Central Zone', box: [47.42, 6.76, 47.44, 6.78], fee: '3.00', minimum: '10.00', free: '40.00', is_active: true },
-];
-
 const customer_plans = [
-  { phone: '+252610001001', city: 'south', type: 'Individual', name: ['Amina', 'Demo'], addresses: [['Home', 2.04, 45.31], ['Office', 2.04, 45.33]] },
-  { phone: '+252610001002', city: 'south', type: 'Individual', name: ['Bashir', 'Demo'], addresses: [['Home', 2.035, 45.305]] },
-  { phone: '+252610001003', city: 'south', type: 'Individual', name: ['Caasho', 'Demo'], addresses: [['Outside coverage', 2.08, 45.31]] },
-  { phone: '+252610001004', city: 'south', type: 'Hotel', name: ['Hodan', 'Demo'], business: 'ORIGIN DEMO D10 Hotel', addresses: [['Kitchen entrance', 2.045, 45.315]] },
-  { phone: '+252610001005', city: 'south', type: 'Restaurant', name: ['Rashid', 'Demo'], business: 'ORIGIN DEMO D10 Restaurant', addresses: [['Restaurant', 2.045, 45.335]] },
+  { phone: '+252610001001', city: 'south', type: 'Individual', name: ['Amina', 'Demo'], addresses: [['Home', 'Hawlwadaag'], ['Office', 'Hodan']] },
+  { phone: '+252610001002', city: 'south', type: 'Individual', name: ['Bashir', 'Demo'], addresses: [['Home', 'Warta Nabada']] },
+  { phone: '+252610001003', city: 'south', type: 'Individual', name: ['Caasho', 'Demo'], addresses: [['Outside coverage', 'Boondheere']] },
+  { phone: '+252610001004', city: 'south', type: 'Hotel', name: ['Hodan', 'Demo'], business: 'ORIGIN DEMO D10 Hotel', addresses: [['Kitchen entrance', 'Wadajir']] },
+  { phone: '+252610001005', city: 'south', type: 'Restaurant', name: ['Rashid', 'Demo'], business: 'ORIGIN DEMO D10 Restaurant', addresses: [['Restaurant', 'Dayniile']] },
   { phone: '+252610001006', city: 'south', type: 'Individual', name: ['Inactive', 'Demo'], is_active: false, addresses: [] },
-  { phone: '+252610001007', city: 'central', type: 'Household', name: ['Central', 'Demo'], addresses: [['Home', 6.77, 47.43]] },
+  { phone: '+252610001007', city: 'central', type: 'Household', name: ['Central', 'Demo'], addresses: [['Home', 'Israac']] },
 ];
 for (let number = 11; number <= 28; number += 1) {
   customer_plans.push({ phone: '+2526100010' + number, city: 'south', type: 'Individual', name: ['Paging ' + number, 'Demo'], addresses: [] });
@@ -276,24 +311,24 @@ async function setup_day_10({ south, central }) {
     south: await ensure_customer_types(south, [['Individual', 'PERSONAL', true], ['Hotel', 'BUSINESS', true], ['Restaurant', 'BUSINESS', true], ['Supermarket', 'BUSINESS', false]], ['2.0469', '45.3182']),
     central: await ensure_customer_types(central, [['Household', 'PERSONAL', true]], ['6.7697', '47.4308']),
   };
-  for (const plan of zone_plans) {
-    const city_id = String(cities[plan.city]._id);
-    const [west, bottom, east, top] = plan.box;
-    await ensure('delivery_zone', () => DeliveryZone.findOne({ city_id, name: plan.name }).lean(), '/save_delivery_zone', {
-      city_id, name: plan.name, description: 'Fictional demo area, not real coverage', delivery_fee: plan.fee, minimum_order_amount: plan.minimum,
-      is_free_delivery_enabled: Boolean(plan.free), free_delivery_minimum: plan.free, is_active: plan.is_active,
-      boundary: { type: 'Polygon', coordinates: [[[west, bottom], [east, bottom], [east, top], [west, top], [west, bottom]]] } });
-  }
   for (const plan of customer_plans) {
     const city = cities[plan.city];
     const type = city.customer_types.find((row) => row.name === plan.type);
     const customer = await ensure('customer', () => Customer.findOne({ normalized_phone: plan.phone }).lean(), '/save_customer_details', {
       city_id: String(city._id), customer_type_id: String(type._id), first_name: plan.name[0], last_name: plan.name[1], phone: plan.phone, email: '',
       preferred_language: 'so', is_active: plan.is_active !== false, notes: 'ORIGIN DEMO D10 fictional customer', business_name: plan.business });
-    for (const [address_name, latitude, longitude] of plan.addresses) {
-      await ensure('customer_address', () => CustomerAddress.findOne({ customer_id: customer._id, address_name }).lean(), '/save_customer_address', {
-        customer_id: String(customer._id), address_name, address: 'ORIGIN DEMO D10 fictional address', landmark: '', latitude: String(latitude), longitude: String(longitude),
-        contact_name: '', contact_phone: '', delivery_instructions: '', is_default: false, is_active: true });
+    for (const [address_name, district_name] of plan.addresses) {
+      const district = await District.findOne({ city_id: city._id, name: district_name }).lean();
+      if (!district) throw new Error('Run the districts stage before the customers stage.');
+      const body = { customer_id: String(customer._id), district_id: String(district._id), address_name, address: 'ORIGIN DEMO D10 fictional address' };
+      const address = await ensure('customer_address', () => CustomerAddress.findOne({ customer_id: customer._id, address_name }).lean(), '/save_customer_address',
+        { ...body, is_default: false, is_active: true });
+      if (address.district_id) continue;
+      const { landmark, contact_name, contact_phone, delivery_instructions, is_default, is_active } = address;
+      Object.assign(body, { id: String(address._id), landmark, contact_name, contact_phone, delivery_instructions, is_default, is_active });
+      if (address.location) [body.longitude, body.latitude] = address.location.coordinates.map(String);
+      await send('/update_customer_address', body);
+      record('address_district', true);
     }
   }
 }
@@ -310,12 +345,8 @@ async function verify_day_10() {
     for (const type of city.customer_types) types.push({ city: city.name_en, name: type.name, classification: type.account_classification, active: type.is_active });
   }
   console.table(types);
-  const zones = await DeliveryZone.find().sort('created_at').lean();
-  console.log('Delivery zones');
-  console.table(zones.map((row) => ({ id: row.unique_id, name: row.name, city: city_names[row.city_id], fee_cents: row.delivery_fee_cents, minimum_cents: row.minimum_order_amount_cents,
-    free_from_cents: row.free_delivery_minimum_cents, active: row.is_active })));
   const customers = await Customer.find({ normalized_phone: /^\+25261000[12]/ }).sort('created_at').lean();
-  const addresses = await CustomerAddress.find({ customer_id: { $in: customers.map((row) => row._id) } }).sort('created_at').lean();
+  const addresses = await CustomerAddress.find({ customer_id: { $in: customers.map((row) => row._id) } }).populate('district_id', 'name').sort('created_at').lean();
   const rows = [];
   let problems = day_10_urls.length - menus.length;
   for (const customer of customers) {
@@ -331,17 +362,17 @@ async function verify_day_10() {
   }
   console.log(`Demo customers: ${customers.length} (paging fixtures are counted but not listed)`);
   console.table(rows);
-  console.table(addresses.map((row) => ({ id: row.unique_id, name: row.address_name, longitude: row.location.coordinates[0], latitude: row.location.coordinates[1],
-    zone: zones.find((zone) => zone._id.equals(row.delivery_zone_id))?.unique_id ?? 'outside coverage', is_default: row.is_default })));
+  console.table(addresses.map((row) => ({ id: row.unique_id, name: row.address_name, district: row.district_id?.name ?? 'not assigned', is_default: row.is_default })));
   console.log(`Day 10 problems found: ${problems}`);
   if (problems) process.exitCode = 1;
 }
 
 const day_11_sites = [
-  { city: 'south', name: 'ORIGIN DEMO D11 Warehouse', products: [
+  { city: 'south', name: 'ORIGIN DEMO D11 Warehouse', district: 'Hodan', products: [
     ['ORIGIN DEMO D11 Mango', 'DEMO-D11-MANGO', 'Fruits', 'PCS', 1, '0.50'], ['ORIGIN DEMO D11 Potato', 'DEMO-D11-POTATO', 'Vegetables', 'KG', 500, '1.00'],
-    ['ORIGIN DEMO D11 FEFO Mango', 'DEMO-D11-FEFO', 'Fruits', 'PCS', 1, '0.50'], ['ORIGIN DEMO D11 Held Mango', 'DEMO-D11-HELD', 'Fruits', 'PCS', 1, '0.50']] },
-  { city: 'central', name: 'ORIGIN DEMO D11 Central Warehouse', products: [['ORIGIN DEMO D11 Central Mango', 'DEMO-D11-CENTRAL', 'Fruits', 'PCS', 1, '0.50']] },
+    ['ORIGIN DEMO D11 FEFO Mango', 'DEMO-D11-FEFO', 'Fruits', 'PCS', 1, '0.50'], ['ORIGIN DEMO D11 Held Mango', 'DEMO-D11-HELD', 'Fruits', 'PCS', 1, '0.50'],
+    ['ORIGIN DEMO D11 Tomato', 'DEMO-D11-TOMATO', 'Vegetables', 'KG', 500, '1.20']] },
+  { city: 'central', name: 'ORIGIN DEMO D11 Central Warehouse', district: 'Garsoor', products: [['ORIGIN DEMO D11 Central Mango', 'DEMO-D11-CENTRAL', 'Fruits', 'PCS', 1, '0.50']] },
 ];
 
 // Each receipt row is [accepted, held, days until expiry]. The later-expiring FEFO batch is received first.
@@ -349,6 +380,7 @@ const day_11_purchases = [
   { city: 'south', label: 'mango and potato', items: [['DEMO-D11-MANGO', '60'], ['DEMO-D11-POTATO', '20']], receipts: [{ at: -2, rows: [['60', '0', 45], ['20', '0', 60]] }] },
   { city: 'south', label: 'FEFO batches', items: [['DEMO-D11-FEFO', '80']], receipts: [{ at: -3, rows: [['50', '0', 60]] }, { at: -2, rows: [['30', '0', 30]] }] },
   { city: 'south', label: 'held and expired stock', items: [['DEMO-D11-HELD', '40']], receipts: [{ at: -3, rows: [['10', '0', -1]] }, { at: -2, rows: [['10', '20', 45]] }] },
+  { city: 'south', label: 'tomato', items: [['DEMO-D11-TOMATO', '30']], receipts: [{ at: -2, rows: [['30', '0', 20]] }] },
   { city: 'central', label: 'central mango', items: [['DEMO-D11-CENTRAL', '50']], receipts: [{ at: -2, rows: [['50', '0', 45]] }] },
 ];
 
@@ -358,6 +390,10 @@ const order_plans = [
   { label: 'business confirmed with FEFO split', city: 'south', phone: '+252610001004', address: 'Kitchen entrance', items: [['DEMO-D11-FEFO', '40']], status: 1 },
   { label: 'business cancelled', city: 'south', phone: '+252610001005', address: 'Restaurant', items: [['DEMO-D11-MANGO', '10'], ['DEMO-D11-POTATO', '2']], status: 2 },
   { label: 'central draft', city: 'central', phone: '+252610001007', address: 'Home', items: [['DEMO-D11-CENTRAL', '24']], status: 0 },
+  { label: 'district order confirmed', city: 'south', phone: '+252610001001', address: 'Home', items: [['DEMO-D11-TOMATO', '1.5'], ['DEMO-D11-POTATO', '4'], ['DEMO-D11-MANGO', '5']], status: 1 },
+  { label: 'district order in the same district', city: 'south', phone: '+252610001001', address: 'Office', items: [['DEMO-D11-MANGO', '4']], status: 0 },
+  { label: 'district order cancelled', city: 'south', phone: '+252610001005', address: 'Restaurant', items: [['DEMO-D11-POTATO', '2']], status: 2 },
+  { label: 'district order without a route', city: 'south', phone: '+252610001003', address: 'Outside coverage', items: [['DEMO-D11-MANGO', '2']], status: 0 },
 ];
 
 async function setup_day_11(cities) {
@@ -365,7 +401,7 @@ async function setup_day_11(cities) {
   for (const plan of day_11_sites) {
     const city = cities[plan.city];
     const city_id = String(city._id);
-    const warehouse = await ensure('warehouse', () => Warehouse.findOne({ city_id, name: plan.name }).lean(), '/save_warehouse_details', { city_id, name: plan.name });
+    const warehouse = await ensure_warehouse(city, plan.name, await ensure_district(city, plan.district));
     const zones = [];
     for (const [label, type_name] of [['Cold Zone', 'Refrigerated'], ['Hold Zone', 'Quarantine']]) {
       const type = city.storage_types.find((row) => row.name === type_name && row.is_active);
@@ -432,6 +468,21 @@ async function setup_day_11(cities) {
   }
 }
 
+async function verify_districts() {
+  const menus = await Menu.countDocuments({ url: { $in: district_urls } });
+  console.log(`Day 11.1 menus registered: ${menus} of ${district_urls.length}`);
+  if (menus !== district_urls.length) process.exitCode = 1;
+  const districts = await District.find().populate('city_id', 'name_en').sort('created_at').lean();
+  console.log('Districts');
+  console.table(districts.map((row) => ({ id: row.unique_id, name: row.name, city: row.city_id?.name_en, active: row.is_active })));
+  const routes = await DeliveryRoute.find().populate('source_district_id destination_district_id', 'name').sort('created_at').lean();
+  console.log('Delivery routes');
+  console.table(routes.map((row) => ({ from: row.source_district_id?.name, to: row.destination_district_id?.name, fee_cents: row.delivery_fee_cents, currency: row.currency, active: row.is_active })));
+  const warehouses = await Warehouse.find().populate('city_id', 'name_en').populate('district_id', 'name').sort('code').lean();
+  console.log('Warehouses');
+  console.table(warehouses.map((row) => ({ code: row.code, name: row.name, city: row.city_id?.name_en, district: row.district_id?.name ?? 'not assigned', active: row.is_active })));
+}
+
 async function verify_day_11() {
   const menus = await Menu.countDocuments({ url: { $in: day_11_urls } });
   console.log(`Day 11 menus registered: ${menus} of ${day_11_urls.length}`);
@@ -449,7 +500,8 @@ async function verify_day_11() {
     }
   }
   console.log('Customer orders');
-  console.table(orders.map((row) => ({ id: row.unique_id, customer: row.customer_snapshot.unique_id, city: row.city_name, items: row.items.length, total_cents: row.total_amount_cents,
+  console.table(orders.map((row) => ({ id: row.unique_id, customer: row.customer_snapshot.unique_id, city: row.city_name, route: row.route_snapshot && `${row.route_snapshot.source_district_name} → ${row.route_snapshot.destination_district_name}`,
+    fee_cents: row.delivery_fee_cents, total_cents: row.total_amount_cents,
     status: customer_order_statuses[row.status], batches: row.items.flatMap((item) => item.allocations.map((part) => `${part.batch_code}:${part.quantity_base}`)).join(' '), notes: row.notes })));
   const ledger = {};
   for (const row of await StockMovement.find({ reference_type: 'customer_order' }).lean()) {
@@ -473,6 +525,7 @@ async function verify() {
   console.log('Demo administrators');
   console.table(admins.map((row) => ({ email: row.email_normalized, type: row.type, global: row.can_view_all_regions, active: row.is_active, grants: row.url_array.length + row.additional_url_array.length })));
   await verify_day_10();
+  await verify_districts();
   await verify_day_11();
   if (!city) return;
   const orders = await PurchaseOrder.find({ city_id: city._id }).select('unique_id status notes').lean();
@@ -496,6 +549,7 @@ try {
       await ensure_admins(south, central);
       await setup_day_09(south);
     }
+    if (run.includes('districts')) await setup_districts(await find_locations());
     if (run.includes('customers')) {
       const cities = await find_locations();
       await ensure_admins(cities.south, cities.central);

@@ -192,7 +192,7 @@ Grant each Sub Admin the needed list, form and detail menus. The form grant cove
 6. Use a batch with a past expiry and another within the city's warning period. Check **Expiry Monitoring** and **Stock Overview**. A batch expires at the start of the day after its expiry date in the city's time zone. A warning of zero disables advance notices. Undated stock is available only when the product explicitly allows it. FEFO orders eligible dated stock by expiry, then receipt date, then batch ID, with eligible undated stock last.
 7. As a Central Regional Admin and a Central Sub Admin, verify Southern records and totals stay out of view. Submit a known Southern batch ID through a protected form and verify access is denied. Give the Sub Admin the Wastage list grant alone and verify it cannot register wastage.
 
-## Day 10 customers, addresses and delivery zones
+## Day 10 customers and addresses
 
 Run from the repository root. Check that `MONGO_URI` points to the intended development database first. Every command is safe to repeat.
 
@@ -200,6 +200,8 @@ Run from the repository root. Check that `MONGO_URI` points to the intended deve
 npm run seed:menus
 npm run seed:master_data -- --indexes-only
 ```
+
+Day 11.1 replaced the map zones with districts and delivery routes. The zone pages are hidden from the sidebar, and their records, URLs and grants stay.
 
 `MAP_TILE_URL` and `MAP_ATTRIBUTION` are optional. The default is OpenStreetMap, which suits development and light use. Choose a tile provider with a service agreement before production traffic.
 
@@ -216,7 +218,7 @@ npm run seed:master_data -- --indexes-only
 
 The map lookups `/get_city_delivery_zones` and `/get_delivery_zone_by_location` are available to admins who can open a page with a map. Type 0 admins need no assignment. For a Type 1 admin, open Settings → Admins → Edit and select the menus.
 
-Set up a city in this order: add customer types and the map center in Edit City, create delivery zones, then register customers and addresses.
+Set up a city in this order: add customer types in Edit City, add districts and delivery routes, then register customers and addresses.
 
 ### Demo data
 
@@ -231,19 +233,10 @@ The demo accounts are `demo.global@origin.test`, `demo.south@origin.test`, `demo
 
 ### Manual verification
 
-| Zone | Corners (longitude, latitude) | Fee | Minimum | Free from |
-|---|---|---|---|---|
-| Zone A, Mogadishu | 45.30–45.32, 2.03–2.05 | $1.00 | $5.00 | $20.00 |
-| Zone B, Mogadishu | 45.32–45.34, 2.03–2.05 | $2.50 | $5.00 | Off |
-| Zone C, Mogadishu, inactive | 45.34–45.36, 2.03–2.05 | $1.75 | $5.00 | Off |
-| Central Zone, Gaalkacyo | 47.42–47.44, 6.76–6.78 | $3.00 | $10.00 | $40.00 |
-
 1. Edit City → Mogadishu: an inactive customer type must not appear in Add Customer.
 2. Add Customer: choosing a business type shows Business Details and requires a business name.
-3. Add two addresses at latitude 2.04, longitude 45.31 and 45.33. They belong to Zone A and Zone B, and only the first is the default. Set the other as default and check that the first is unset.
-4. Move an address to latitude 2.08, longitude 45.31. It is kept and marked outside coverage.
-5. Delivery Zones → Zone A → View Coverage: at 2.04, 45.31, an order of $3 is below the minimum, $12 costs $1.00, and $20 or $25 is free.
-6. Sign in as `demo.south` and check that Gaalkacyo records are missing. Sign in as `demo.south.readonly` and check that add, edit and status actions are missing.
+3. Add two addresses. Only the first is the default. Set the other as default and check that the first is unset.
+4. Sign in as `demo.south` and check that Gaalkacyo records are missing. Sign in as `demo.south.readonly` and check that add, edit and status actions are missing.
 
 ## Day 11 customer orders and stock reservations
 
@@ -265,27 +258,77 @@ npm run seed:master_data -- --indexes-only
 
 The form lookups are `/get_order_customers`, `/get_order_customer_options`, `/get_order_products` and `/get_customer_order_quote`. Batch details on an order also need `/inventory_batch_list` or `/inventory_batch_details`. Type 0 admins need no assignment. For a Type 1 admin, open Settings → Admins → Edit and select the menus. Seeing the list never allows creating, confirming or cancelling.
 
-An order needs an active customer with a covered address, an active warehouse in that city, a current retail price and accepted, unexpired stock.
+An order needs an active customer, an address in a district that an active delivery route reaches, an active warehouse with a district in that city, a current retail price and accepted, unexpired stock.
 
 ### Demo data
 
 Start the admin server, then run these in a second terminal.
 
 ```powershell
+npm run seed:demo -- --database organic --stage districts
 npm run seed:demo -- --database organic --stage customers
 npm run seed:demo -- --database organic --stage orders
 npm run seed:demo -- --database organic --verify
 ```
 
-The orders stage receives stock through real purchases and receipts, then creates five orders through the real workflow: two drafts, two confirmed and one cancelled. `--verify` compares the reserved stock of every batch with confirmed orders and the movement ledger.
+The orders stage receives stock through real purchases and receipts, then creates nine orders through the real workflow: four drafts, three confirmed and two cancelled. `--verify` compares the reserved stock of every batch with confirmed orders and the movement ledger.
 
 ### Manual verification
 
-1. Add Customer Order: choose Amina Demo, the ORIGIN DEMO D11 Warehouse, 4 mango and 3.5 KG potato. The total is $5.50 + $1.00 = $6.50. Save Draft reserves nothing.
+1. Add Customer Order: choose Amina Demo, 4 mango and 3.5 KG potato. The Home address is in Hawlwadaag, and the warehouse is chosen automatically while it is the only one in Mogadishu with a district. The total is $5.50 + $1.00 = $6.50. Save Draft reserves nothing.
 2. Confirm Order shows the final quote. Accept it, then open the batch: Reserved increases and On hand does not change.
 3. Before accepting another quote, change the product's price in a second tab. The page asks for the updated total.
 4. Cancel the order with a reason. The same batches are released, and Stock Movements shows Reserve and Release Reservation.
 5. Sign in as `demo.south.readonly` and check that only View Details is offered.
+
+## Day 11.1 districts and delivery routes
+
+Orders are priced from the warehouse district to the customer's district. Run from the repository root, with `MONGO_URI` set to the intended development database. Every command is safe to repeat.
+
+```powershell
+npm run seed:menus
+npm run seed:master_data -- --indexes-only
+npm run districts:report
+```
+
+`seed:menus` adds the six menus below. When it first adds Delivery Routes, it also hides Delivery Zones from the sidebar. `districts:report` changes nothing. It lists the warehouses, addresses and drafts that need a district. An admin chooses each one, because the saved text does not prove the location.
+
+| Menu | Visible page | Hidden pages (grant separately) | Actions covered by the grant |
+|---|---|---|---|
+| Settings → Districts | GET `/district_list` | GET `/add_district` | `/save_district_details` |
+| | | POST `/edit_district` | `/update_district_details`, `/update_district_status` |
+| Delivery → Delivery Routes | GET `/delivery_route_list` | GET `/add_delivery_route` | `/save_delivery_route` |
+| | | POST `/edit_delivery_route` | `/update_delivery_route`, `/update_delivery_route_status` |
+
+Type 0 admins need no assignment. For a Type 1 admin, open Settings → Admins → Edit and select the menus.
+
+### Demo data
+
+Start the admin server, then run these in a second terminal, in this order.
+
+```powershell
+npm run seed:demo -- --database organic --stage setup
+npm run seed:demo -- --database organic --stage districts
+npm run seed:demo -- --database organic --stage customers
+npm run seed:demo -- --database organic --stage orders
+npm run seed:demo -- --database organic --verify
+```
+
+The demo gives a district only to records whose names start with ORIGIN DEMO or that the demo created.
+
+| Route from Hodan to | Hodan | Hawlwadaag | Warta Nabada | Wadajir | Dayniile | Hamar Weyne | Boondheere, Abdiaziz |
+|---|---|---|---|---|---|---|---|
+| Fee | $0.50 | $1.00 | $1.50 | $1.50 | $2.00 | Inactive | No route |
+
+### Manual verification
+
+1. Settings → Districts: adding Hodan to Mogadishu again is refused. Hodan cannot be deactivated while a route or warehouse uses it.
+2. Inventory → Warehouses → Edit: the District list changes with the city, and saving without a district is refused.
+3. Delivery → Delivery Routes: adding Hodan → Hawlwadaag again is refused.
+4. Add an address to a customer without coordinates. The list shows its district and delivery fee.
+5. Add Customer Order for Amina Demo, Home: 1.5 KG tomato, 4 KG potato and 5 mango. The total is $8.30 + $1.00 = $9.30.
+6. Confirm it, then change the Hodan → Hawlwadaag fee. The confirmed order keeps $9.30, and a new order uses the new fee. Set the fee back to $1.00.
+7. Choose Caasho Demo. Boondheere has no route, so the page shows Delivery unavailable and the order cannot be confirmed.
 
 ## Run
 

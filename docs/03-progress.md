@@ -14,8 +14,31 @@ Status values: NOT STARTED · IN PROGRESS · BLOCKED · DONE (DONE requires acce
 | 2026-12-10 | 07 Cities, city pricing, suppliers and purchase orders | IN REVIEW | 94/94 tests on an isolated MongoDB replica set, lint clean | Existing database rollout pending. |
 | 2026-12-25 | 10 Customers, addresses and delivery zones | IN REVIEW | 143/143 tests on an isolated MongoDB replica set, lint clean, demo data verified; e7148eb | Old price index rollout pending. |
 | 2026-12-25 | 11 Customer orders and stock reservations | IN REVIEW | 157/157 tests on isolated MongoDB databases, lint clean, 23/23 live checks, demo data verified; not committed | Founder review, then commit. Day 12 Fulfillment needs approval. |
+| 2026-12-26 | 11.1 Districts, delivery routes and simpler orders | IN REVIEW | 166/166 tests on isolated MongoDB databases, lint clean, 21/21 live checks, demo data verified; not committed | Founder: assign districts to WRH-1 and WRH-2, review, then commit. |
 
 ---
+
+## 2026-12-26 · Day 11.1 districts, delivery routes and simpler orders · IN REVIEW
+
+Built on commit `911ce56`. The changes are uncommitted.
+
+### Built
+
+- Districts and Delivery Routes pages, 6 menus, and models `districts` and `delivery_routes`. Delivery Zones is hidden from the sidebar, and its 4 records are unchanged.
+- `district_id` on warehouses and customer addresses. Address coordinates are optional, and the address form has no map.
+- Orders use the route fee, snapshot the route, and choose the warehouse automatically when only one is eligible.
+- `npm run districts:report` lists records without a district. Demo stage `districts` in `seed_demo.js`.
+
+### Results
+
+- 166/166 tests, including the new `delivery_routes.test.js`. Browser and database checks on `organic`: 21/21.
+- A before/after comparison of `organic`: no record was lost, and ORD-1 to ORD-7 are unchanged. Districts were assigned only to demo warehouses and demo addresses.
+
+### Open
+
+- WRH-1, WRH-2, ADR-8 and ADR-9 have no district. An admin must choose them.
+- The admin server lost its Atlas connection several times between 14:48 and 14:52 UTC on 2026-12-26, and two saves returned an error without writing. The cause is unknown. A later one-minute check found no failures.
+- The old global price indexes in `organic` still prevent pricing one product in two cities.
 
 ## 2026-12-25 · Day 11 customer orders and stock reservations · IN REVIEW
 

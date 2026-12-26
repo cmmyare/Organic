@@ -15,7 +15,7 @@ import { City } from '../../shared/models/city.js';
 import { Customer } from '../../shared/models/customer.js';
 import { CustomerAddress } from '../../shared/models/customer_address.js';
 import { CustomerOrder } from '../../shared/models/customer_order.js';
-import { DeliveryZone } from '../../shared/models/delivery_zone.js';
+import { DeliveryRoute } from '../../shared/models/delivery_route.js';
 import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { Menu } from '../../shared/models/menu.js';
 import { Product } from '../../shared/models/product.js';
@@ -27,7 +27,7 @@ import { Unit } from '../../shared/models/unit.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
 import { seed_master_data } from '../../scripts/seed/seed_master_data.js';
 import { seed_menus } from '../../scripts/seed/seed_menus.js';
-import { test_geography } from './geography_fixture.js';
+import { test_district, test_geography } from './geography_fixture.js';
 
 const uri = new URL(process.env.TEST_MONGO_URI ?? get_config().MONGO_URI);
 if (process.env.TEST_MONGO_URI) assert.match(uri.pathname, /_test$/);
@@ -120,33 +120,34 @@ async function set_price(product, amount_cents) {
     change_reason: 'Price change test' }).expect(201);
 }
 
-async function add_site(location, code, name, longitude) {
+async function add_site(location, code, name) {
   const city = await City.create({ ...location, unique_id: 'CITY-' + code, name_en: name, name_so: name, code, timezone: 'Africa/Mogadishu', storage_types: [{ name: 'Dry' }],
     adjustment_reasons: [{ name: 'Count' }], wastage_reasons: [{ name: 'Spoiled' }],
     customer_types: [{ name: 'Individual', account_classification: 'PERSONAL' }, { name: 'Hotel', account_classification: 'BUSINESS' }] });
-  const warehouse = await Warehouse.create({ ...location, city_id: city._id, name: name + ' Warehouse', code: 'WH-' + code });
+  const district_id = await test_district(city._id, name + ' Center');
+  const destination_id = await test_district(city._id, name + ' North');
+  const warehouse = await Warehouse.create({ ...location, city_id: city._id, district_id, name: name + ' Warehouse', code: 'WH-' + code });
   const zone = await StorageZone.create({ ...location, name: name + ' Dry', code: 'SZ-' + code, warehouse_id: warehouse._id, storage_type_id: city.storage_types[0]._id });
-  const boundary = { type: 'Polygon', coordinates: [[[longitude, 2], [longitude + 0.1, 2], [longitude + 0.1, 2.1], [longitude, 2.1], [longitude, 2]]] };
-  const response = await post(records.owner, '/save_delivery_zone', { city_id: String(city._id), name: name + ' Zone', description: '', boundary, delivery_fee: '1.00',
-    minimum_order_amount: '5.00', is_free_delivery_enabled: true, free_delivery_minimum: '20.00', is_active: true }).expect(201);
-  const site = { location, city, warehouse, zone, delivery_zone: await DeliveryZone.findById(response.body.data.id).lean() };
-  const [customer, address] = await add_customer(site, 'Individual', [2.05, longitude + 0.05]);
+  const response = await post(records.owner, '/save_delivery_route', { city_id: String(city._id), source_district_id: district_id, destination_district_id: destination_id,
+    delivery_fee: '1.00', is_active: true }).expect(201);
+  const site = { location, city, warehouse, zone, district_id, destination_id, route: await DeliveryRoute.findById(response.body.data.id).lean() };
+  const [customer, address] = await add_customer(site, 'Individual');
   Object.assign(site, { customer, address });
   return site;
 }
 
-async function add_customer(site, type, [latitude, longitude], fields = {}) {
+async function add_customer(site, type, fields = {}, district_id = site.destination_id) {
   sequence += 1;
   const customer_type = site.city.customer_types.find((row) => row.name === type);
   let response = await post(records.owner, '/save_customer_details', { city_id: String(site.city._id), customer_type_id: String(customer_type._id), first_name: 'Order', last_name: 'Tester ' + sequence,
     phone: '0' + (610000000 + sequence), email: '', preferred_language: 'so', is_active: true, notes: '', ...fields }).expect(201);
   const customer = await Customer.findById(response.body.data.id).lean();
-  response = await post(records.owner, '/save_customer_address', address_body(customer, latitude, longitude)).expect(201);
+  response = await post(records.owner, '/save_customer_address', address_body(customer, district_id)).expect(201);
   return [customer, await CustomerAddress.findById(response.body.data.id).lean()];
 }
 
-function address_body(customer, latitude, longitude) {
-  return { customer_id: String(customer._id), address_name: 'Home', address: 'Near the test market', landmark: '', latitude: String(latitude), longitude: String(longitude),
+function address_body(customer, district_id) {
+  return { customer_id: String(customer._id), district_id, address_name: 'Home', address: 'Near the test market', landmark: '',
     contact_name: '', contact_phone: '', delivery_instructions: '', is_default: true, is_active: true };
 }
 
@@ -174,8 +175,8 @@ before(async () => {
   records.category = await Category.findOne({ name_en: 'Fruits' }).lean();
   records.pcs = await Unit.findOne({ code: 'PCS' }).lean();
   records.kg = await Unit.findOne({ code: 'KG' }).lean();
-  records.south_site = await add_site({ country_id: scope.country_id, region_id: scope.region_id }, 'STH', 'South City', 45);
-  records.central_site = await add_site({ country_id: scope.country_id, region_id: String(central._id) }, 'CTR', 'Central City', 47);
+  records.south_site = await add_site({ country_id: scope.country_id, region_id: scope.region_id }, 'STH', 'South City');
+  records.central_site = await add_site({ country_id: scope.country_id, region_id: String(central._id) }, 'CTR', 'Central City');
 });
 
 after(async () => {
@@ -205,7 +206,9 @@ test('O01–O02 a draft reserves nothing, and confirmation reserves the exact qu
   await post(records.owner, '/update_customer_order_draft', { ...order_body(site, items), id: String(order._id), revision: 0 }).expect(409);
   const confirmed = await confirm(await CustomerOrder.findById(order._id).lean());
   assert.deepEqual([confirmed.status, confirmed.subtotal_cents, confirmed.delivery_fee_cents, confirmed.total_amount_cents], [1, 550, 100, 650]);
-  assert.equal(confirmed.zone_snapshot.free_delivery_minimum_cents, 2000);
+  assert.deepEqual([confirmed.route_snapshot.source_district_name, confirmed.route_snapshot.destination_district_name, confirmed.route_snapshot.delivery_fee_cents, confirmed.zone_snapshot],
+    ['South City Center', 'South City North', 100, null]);
+  assert.deepEqual([confirmed.address_snapshot.district_name, confirmed.address_snapshot.location], ['South City North', null]);
   assert.deepEqual([await balance(mango_batch), await balance(potato_batch)], [[30, 4], [20000, 3500]]);
   const movements = await ledger(confirmed);
   assert.deepEqual(movements.map((row) => [row.movement_type, row.quantity_base, row.quantity_before_base, row.quantity_after_base, row.reserved_before_base, row.reserved_after_base]),
@@ -341,29 +344,66 @@ test('O10 held, expired, undated and other-warehouse stock is excluded, and inva
   for (const path of ['/save_customer_order_draft', '/get_customer_order_quote']) await post(records.owner, path, order_body(site, [], { items: 'x' })).expect(400);
 
   const business_only = await add_product(site, { allow_business_order: false });
-  const [business, address] = await add_customer(site, 'Hotel', [2.05, 45.05], { business_name: 'Test Hotel' });
+  const [business, address] = await add_customer(site, 'Hotel', { business_name: 'Test Hotel' });
   records.business = [business, address];
   await post(records.owner, '/save_customer_order_draft', order_body(site, [[business_only, 1]], { customer_id: String(business._id), customer_address_id: String(address._id) })).expect(400);
 });
 
-test('O11 delivery fees follow the minimum and free-delivery thresholds', async () => {
+test('O11 delivery fees come from the active route for every order size', async () => {
   const site = records.south_site;
-  const product = await add_product(site, { price: 100 });
-  await add_batch(site, product, 500, new Date('2099-01-01'));
-  const quote = async (quantity) => (await post(records.owner, '/get_customer_order_quote', order_body(site, [[product, quantity]])).expect(200)).body.data;
-  const low = await quote(3);
-  assert.equal(low.issues[0].code, 'BELOW_MINIMUM');
-  assert.equal((await quote(5)).total_amount_cents, 600);
-  assert.equal((await quote(12)).total_amount_cents, 1300);
-  assert.deepEqual([(await quote(20)).total_amount_cents, (await quote(20)).is_free_delivery], [2000, true]);
-  await DeliveryZone.updateOne({ _id: site.delivery_zone._id }, { is_free_delivery_enabled: false });
-  assert.equal((await quote(20)).total_amount_cents, 2100);
-  await DeliveryZone.updateOne({ _id: site.delivery_zone._id }, { is_free_delivery_enabled: true });
+  const [tomato, potato, mango] = [await add_product(site, { unit: records.kg, price: 120, minimum: 500, step: 500 }), await add_product(site, { unit: records.kg, price: 100, minimum: 500, step: 500 }), await add_product(site)];
+  for (const [product, quantity] of [[tomato, 5000], [potato, 9000], [mango, 90]]) await add_batch(site, product, quantity, new Date('2099-01-01'));
+  const quote = async (items, changes) => (await post(records.owner, '/get_customer_order_quote', order_body(site, items, changes)).expect(200)).body.data;
+  const example = await quote([[tomato, '1.5'], [potato, 4], [mango, 5]]);
+  assert.deepEqual(example.items.map((row) => row.line_total_cents), [180, 400, 250]);
+  assert.deepEqual([example.subtotal_cents, example.delivery_fee_cents, example.total_amount_cents, example.issues], [830, 100, 930, []]);
+  assert.equal((await quote([[mango, 1]])).total_amount_cents, 150, 'no minimum order applies');
+  assert.equal((await quote([[mango, 80]])).total_amount_cents, 4100, 'no free-delivery threshold applies');
 
-  const below = await save_draft([[product, 3]]);
-  const page = await open(records.owner, '/confirm_customer_order', { id: String(below._id) }).expect(200);
-  assert.doesNotMatch(page.text, /name="quote_hash"/);
-  await post(records.owner, '/confirm_customer_order', { id: String(below._id), revision: 0, quote_hash: low.quote_hash, idempotency_key: randomUUID() }).expect(409).expect(/BELOW_MINIMUM/);
+  const [neighbour, address] = await add_customer(site, 'Individual', {}, site.district_id);
+  const ids = { customer_id: String(neighbour._id), customer_address_id: String(address._id) };
+  const missing = await quote([[mango, 4]], ids);
+  assert.deepEqual([missing.issues[0].code, missing.delivery_fee_cents, missing.total_amount_cents], ['DELIVERY_UNAVAILABLE', null, null]);
+  await post(records.owner, '/save_delivery_route', { city_id: String(site.city._id), source_district_id: site.district_id, destination_district_id: site.district_id, delivery_fee: '0.50', is_active: true }).expect(201);
+  assert.equal((await quote([[mango, 4]], ids)).total_amount_cents, 250, 'the same district has its own route');
+});
+
+test('one warehouse with a district is chosen automatically, and several need a choice', async () => {
+  const site = records.south_site;
+  const { mango } = records;
+  const options = async () => (await post(records.owner, '/get_order_customer_options', { customer_id: String(site.customer._id) }).expect(200)).body.data;
+  assert.equal(await Warehouse.countDocuments({ city_id: site.city._id, is_active: true }), 2);
+  assert.deepEqual((await options()).warehouses.map((row) => row.name), ['South City Warehouse'], 'a warehouse without a district is not offered');
+  assert.deepEqual([(await options()).addresses[0].district, (await options()).addresses[0].is_deliverable], ['South City North', true]);
+  const automatic = await save_draft([[mango, 2]], { warehouse_id: '' });
+  assert.deepEqual([String(automatic.warehouse_id), automatic.warehouse_name, automatic.total_amount_cents], [String(site.warehouse._id), 'South City Warehouse', 200]);
+
+  const second = await Warehouse.findOne({ city_id: site.city._id, district_id: null }).lean();
+  const without_district = await save_draft([[mango, 2]], { warehouse_id: String(second._id) });
+  assert.equal(without_district.total_amount_cents, null);
+  assert.match((await open(records.owner, '/confirm_customer_order', { id: String(without_district._id) }).expect(200)).text, /Second Warehouse has no district/);
+  await post(records.owner, '/update_warehouse_details', { id: String(second._id), name: second.name, city_id: String(site.city._id), district_id: site.destination_id }).expect(200);
+  const choose = await post(records.owner, '/get_customer_order_quote', order_body(site, [[mango, 2]], { warehouse_id: '' })).expect(200);
+  assert.equal(choose.body.data.issues[0].code, 'WAREHOUSE_REQUIRED');
+  assert.equal((await options()).warehouses.length, 2);
+  await Warehouse.updateOne({ _id: second._id }, { $set: { is_active: false } });
+  await Warehouse.updateOne({ _id: site.warehouse._id }, { $set: { district_id: null } });
+  assert.match((await post(records.owner, '/get_customer_order_quote', order_body(site, [[mango, 2]], { warehouse_id: '' })).expect(200)).body.data.issues[0].message, /no active warehouse with a district/);
+  await Warehouse.updateOne({ _id: site.warehouse._id }, { $set: { district_id: site.district_id } });
+});
+
+test('orders made with the old delivery zones keep their fee and zone', async () => {
+  const site = records.south_site;
+  const draft = await save_draft([[records.mango, 2]]);
+  const zone_snapshot = { unique_id: 'DLZ-1', name: 'Old Zone', delivery_fee_cents: 300, minimum_order_amount_cents: 500, is_free_delivery_enabled: false, free_delivery_minimum_cents: null };
+  await CustomerOrder.collection.updateOne({ _id: draft._id }, { $set: { zone_snapshot, status: 1, confirmed_at: new Date(), delivery_fee_cents: 300, total_amount_cents: 400,
+    'address_snapshot.location': { type: 'Point', coordinates: [45.05, 2.05] } }, $unset: { route_snapshot: '', delivery_route_id: '', 'address_snapshot.district_id': '', 'address_snapshot.district_name': '' } });
+  const page = await open(records.owner, '/customer_order_details', { id: String(draft._id) }).expect(200);
+  for (const text of ['DLZ-1 · Old Zone', '$3.00', '$4.00']) assert.ok(page.text.includes(text), text);
+  await post(records.owner, '/cancel_customer_order', cancel_body(draft)).expect(200);
+  const kept = await CustomerOrder.findById(draft._id).lean();
+  assert.deepEqual([kept.zone_snapshot, kept.total_amount_cents], [zone_snapshot, 400]);
+  assert.equal(String(kept.warehouse_id), String(site.warehouse._id));
 });
 
 test('O12–O13 stale quotes need acknowledgement and confirmed snapshots never change', async () => {
@@ -377,37 +417,38 @@ test('O12–O13 stale quotes need acknowledgement and confirmed snapshots never 
   assert.equal(refused.body.error.code, 'QUOTE_CHANGED');
   assert.equal(refused.body.error.quote.total_amount_cents, 1600);
   assert.deepEqual(await balance(batch), [100, 0]);
-  await DeliveryZone.updateOne({ _id: site.delivery_zone._id }, { delivery_fee_cents: 200 });
+  const route = { id: String(site.route._id), is_active: true };
+  await post(records.owner, '/update_delivery_route', { ...route, delivery_fee: '2' }).expect(200);
   await post(records.owner, '/confirm_customer_order', { ...stale, quote_hash: refused.body.error.quote.quote_hash }).expect(409).expect(/QUOTE_CHANGED/);
   const order = await confirm(draft);
   assert.deepEqual([order.items[0].unit_price_cents, order.delivery_fee_cents, order.total_amount_cents], [150, 200, 1700]);
 
   await set_price(product, 900);
-  await DeliveryZone.updateOne({ _id: site.delivery_zone._id }, { delivery_fee_cents: 100 });
-  await post(records.owner, '/update_customer_address', { ...address_body(site.customer, 2.06, 45.06), address: 'New place', id: String(site.address._id) }).expect(200);
+  await post(records.owner, '/update_delivery_route', { ...route, delivery_fee: '1.00' }).expect(200);
+  await post(records.owner, '/update_customer_address', { ...address_body(site.customer, site.destination_id), address: 'New place', id: String(site.address._id) }).expect(200);
   const unchanged = await CustomerOrder.findById(order._id).lean();
-  assert.deepEqual([unchanged.items, unchanged.address_snapshot, unchanged.zone_snapshot, unchanged.total_amount_cents], [order.items, order.address_snapshot, order.zone_snapshot, order.total_amount_cents]);
+  assert.deepEqual([unchanged.items, unchanged.address_snapshot, unchanged.route_snapshot, unchanged.total_amount_cents], [order.items, order.address_snapshot, order.route_snapshot, order.total_amount_cents]);
   const page = await open(records.owner, '/customer_order_details', { id: String(order._id) }).expect(200);
   assert.match(page.text, /Near the test market/);
   assert.doesNotMatch(page.text, /New place/);
 });
 
-test('O14 inactive or foreign customers, addresses, zones and warehouses cannot be ordered', async () => {
+test('O14 inactive or foreign customers, addresses, routes and warehouses cannot be ordered', async () => {
   const { south_site: site, central_site: other, mango } = records;
-  const [customer, address] = await add_customer(site, 'Individual', [2.05, 45.05]);
+  const [customer, address] = await add_customer(site, 'Individual');
   const ids = { customer_id: String(customer._id), customer_address_id: String(address._id) };
   const items = [[mango, 10]];
   for (const changes of [{ customer_address_id: String(site.address._id) }, { customer_address_id: String(other.address._id) }, { warehouse_id: String(other.warehouse._id) },
     { customer_id: 'bad' }, { customer_id: String(new mongoose.Types.ObjectId()) }, { warehouse_id: { $ne: null } }]) {
     await post(records.owner, '/save_customer_order_draft', order_body(site, items, { ...ids, ...changes })).expect(400);
   }
-  const forged = await save_draft(items, { ...ids, unit_price_cents: 1, total_amount_cents: 1, delivery_zone_id: String(other.delivery_zone._id), city_id: String(other.city._id) });
-  assert.deepEqual([forged.total_amount_cents, String(forged.city_id), String(forged.delivery_zone_id)], [600, String(site.city._id), String(site.delivery_zone._id)]);
+  const forged = await save_draft(items, { ...ids, unit_price_cents: 1, total_amount_cents: 1, delivery_fee_cents: 0, delivery_route_id: String(other.route._id), city_id: String(other.city._id) });
+  assert.deepEqual([forged.total_amount_cents, String(forged.city_id), String(forged.delivery_route_id)], [600, String(site.city._id), String(site.route._id)]);
   const body = await confirm_body(forged);
 
-  await DeliveryZone.updateOne({ _id: site.delivery_zone._id }, { is_active: false });
+  await post(records.owner, '/update_delivery_route_status', { id: String(site.route._id), is_active: false }).expect(200);
   await post(records.owner, '/confirm_customer_order', body).expect(409);
-  await DeliveryZone.updateOne({ _id: site.delivery_zone._id }, { is_active: true });
+  await post(records.owner, '/update_delivery_route_status', { id: String(site.route._id), is_active: true }).expect(200);
   await CustomerAddress.updateOne({ _id: address._id }, { is_active: false });
   await post(records.owner, '/confirm_customer_order', body).expect(409).expect(/active address/);
   await CustomerAddress.updateOne({ _id: address._id }, { is_active: true });
@@ -417,10 +458,10 @@ test('O14 inactive or foreign customers, addresses, zones and warehouses cannot 
   await post(records.owner, '/get_order_customer_options', ids).expect(404);
   await post(records.owner, '/update_customer_status', { id: String(customer._id), is_active: true }).expect(200);
 
-  const [outside, outside_address] = await add_customer(site, 'Individual', [3, 46]);
+  const [outside, outside_address] = await add_customer(site, 'Individual', {}, await test_district(site.city._id, 'No Route'));
   const draft = await save_draft(items, { customer_id: String(outside._id), customer_address_id: String(outside_address._id) });
   const page = await open(records.owner, '/confirm_customer_order', { id: String(draft._id) }).expect(200);
-  assert.match(page.text, /Delivery is currently unavailable/);
+  assert.match(page.text, /Delivery unavailable: there is no active route from South City Center to No Route/);
   assert.equal(draft.total_amount_cents, null);
 });
 

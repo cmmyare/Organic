@@ -37,17 +37,18 @@
       <div class="table-responsive">
         <table class="table table-sm table-hover align-middle origin-table">
           <thead>
-            <tr><th>Code</th><th>Name</th><th>City</th><th>Address</th><th>Contact</th><th>Status</th><th>Created At</th><th>Action</th></tr>
+            <tr><th>Code</th><th>Name</th><th>City</th><th>District</th><th>Address</th><th>Contact</th><th>Status</th><th>Created At</th><th>Action</th></tr>
           </thead>
           <tbody>
             <% if (!warehouses.length) { %>
-              <tr><td colspan="8" class="text-center text-secondary py-4">No warehouses found.</td></tr>
+              <tr><td colspan="9" class="text-center text-secondary py-4">No warehouses found.</td></tr>
             <% } %>
             <% warehouses.forEach((row) => { %>
               <tr>
                 <td class="text-nowrap"><strong><%= row.code %></strong></td>
                 <td><%= row.name %></td>
                 <td><%= row.city_id?.name_en || row.city || '—' %></td>
+                <td><% if (row.district_id) { %><%= row.district_id.name %><% } else { %><span class="origin-status-bad">Not assigned</span><% } %></td>
                 <td><%= row.address || '—' %></td>
                 <td><%= row.contact_name || '—' %><% if (row.contact_phone) { %><br><span class="small text-secondary"><%= row.contact_phone %></span><% } %></td>
                 <td><span class="<%= row.is_active ? 'origin-status-ok' : 'origin-status-bad' %>"><%= row.is_active ? 'Active' : 'Inactive' %></span></td>

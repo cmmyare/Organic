@@ -62,6 +62,8 @@ Days 03–04 slipped (founder availability). From **Dec 08** the calendar is acc
 
 **Day 11 (Customer orders and stock reservations):** implemented on 2026-12-25. Admin one-time orders, FEFO reservations and cancellation. Day 12 Fulfillment depends on this and needs founder approval.
 
+**Day 11.1 (Districts and delivery routes):** implemented on 2026-12-26. Simpler customer, address and order forms, district-based delivery prices, and automatic selection of a single warehouse. Map zones are deferred.
+
 ## Milestones
 
 - **Nov 29** secure admin framework, dynamic roles and menus.

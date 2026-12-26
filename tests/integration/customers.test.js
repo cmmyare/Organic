@@ -18,7 +18,7 @@ import { Menu } from '../../shared/models/menu.js';
 import { Region } from '../../shared/models/region.js';
 import { seed_master_data } from '../../scripts/seed/seed_master_data.js';
 import { seed_menus } from '../../scripts/seed/seed_menus.js';
-import { test_geography } from './geography_fixture.js';
+import { test_district, test_geography } from './geography_fixture.js';
 
 const uri = new URL(process.env.TEST_MONGO_URI ?? get_config().MONGO_URI);
 if (process.env.TEST_MONGO_URI) assert.match(uri.pathname, /_test$/);
@@ -63,7 +63,7 @@ async function add_customer(site, type = 'Individual', changes = {}) {
 }
 
 function address_body(customer, [latitude, longitude], changes = {}) {
-  return { customer_id: String(customer._id), address_name: 'Home', address: 'Near the market', landmark: '', latitude: String(latitude), longitude: String(longitude),
+  return { customer_id: String(customer._id), district_id: records.districts[customer.city_id], address_name: 'Home', address: 'Near the market', landmark: '', latitude: String(latitude), longitude: String(longitude),
     contact_name: '', contact_phone: '', delivery_instructions: '', is_default: false, is_active: true, ...changes };
 }
 
@@ -108,6 +108,7 @@ before(async () => {
   const galkacyo = await City.create({ ...scope, region_id: central._id, unique_id: 'CITY-GLK', name_en: 'Galkacyo', name_so: 'Gaalkacyo', code: 'GLK', timezone: 'Africa/Mogadishu' });
   records.mogadishu = { city: mogadishu, types: {} };
   records.galkacyo = { city: galkacyo.toObject(), types: {} };
+  records.districts = { [mogadishu._id]: await test_district(mogadishu._id, 'Hodan'), [galkacyo._id]: await test_district(galkacyo._id, 'Garsoor') };
 });
 
 after(async () => {
@@ -294,14 +295,14 @@ test('location lookup detects zones, shared boundaries, coverage gaps and prices
 });
 
 test('addresses store GeoJSON order, detect their zone and reject forged or invalid input', async () => {
-  const { owner, personal, hotel, remote, zone_a, zone_b, zone_c, galkacyo } = records;
+  const { owner, personal, hotel, remote, zone_a, zone_b, galkacyo } = records;
   for (const changes of [{ latitude: '' }, { longitude: '181' }, { latitude: '-90.5' }, { latitude: 'NaN' }, { address_name: '' }, { address: '' }, { contact_phone: '12' }, { is_active: false, is_default: true },
     { city_id: String(galkacyo.city._id) }, { region_id: String(galkacyo.city.region_id) }, { is_default: 'yes' }]) {
     await post(owner, '/save_customer_address', address_body(personal, [2.04, 45.31], changes)).expect(400);
   }
-  for (const id of [zone_b._id, zone_c._id, new mongoose.Types.ObjectId()]) {
-    const forged = await post(owner, '/save_customer_address', address_body(personal, [2.04, 45.31], { delivery_zone_id: String(id) })).expect(400);
-    assert.equal(forged.body.error.code, 'DELIVERY_ZONE_MISMATCH');
+  for (const district_id of ['', 'bad', String(new mongoose.Types.ObjectId()), records.districts[galkacyo.city._id]]) {
+    const forged = await post(owner, '/save_customer_address', address_body(personal, [2.04, 45.31], { district_id })).expect(400);
+    assert.ok(forged.body.error.fields.district_id);
   }
   assert.equal(await CustomerAddress.countDocuments(), 0);
   const home = await add_address(personal, [2.04, 45.31]);
@@ -310,10 +311,12 @@ test('addresses store GeoJSON order, detect their zone and reject forged or inva
   const office = await add_address(personal, [2.04, 45.33], { address_name: 'Office', contact_name: 'Relative', contact_phone: '0610000060' });
   assert.deepEqual([office.is_default, String(office.delivery_zone_id), office.contact_phone], [false, String(zone_b._id), '+252610000060']);
   const outside = await post(owner, '/save_customer_address', address_body(hotel, [2.1, 45.31], { address_name: 'Branch' })).expect(201);
-  assert.deepEqual([outside.body.data.is_delivery_available, outside.body.data.message], [false, 'Delivery is currently unavailable at this location.']);
+  assert.equal(outside.body.data.is_delivery_available, false);
+  assert.match(outside.body.data.message, /Delivery unavailable/);
   assert.equal((await CustomerAddress.findById(outside.body.data.id).lean()).delivery_zone_id, null);
   const page = await open(owner, '/customer_address_list', { id: String(hotel._id) }).expect(200);
-  assert.match(page.text, /Delivery is currently unavailable at this location\./);
+  assert.match(page.text, /Hodan/);
+  assert.match(page.text, /Delivery unavailable/);
   await post(owner, '/update_customer_address', { ...address_body(hotel, [2.04, 45.31]), id: String(home._id) }).expect(404);
   await open(owner, '/edit_customer_address', { id: String(home._id), customer_id: String(hotel._id) }).expect(404);
   await post(owner, '/set_default_customer_address', { id: String(office._id), customer_id: String(hotel._id) }).expect(404);
@@ -325,6 +328,29 @@ test('addresses store GeoJSON order, detect their zone and reject forged or inva
   assert.equal((await CustomerAddress.findById(home._id).lean()).delivery_zone_id, null);
   await post(owner, '/update_customer_address', { ...address_body(personal, [2.04, 45.31], { is_default: true }), id: String(home._id) }).expect(200);
   assert.equal(String((await CustomerAddress.findById(home._id).lean()).delivery_zone_id), String(zone_a._id));
+});
+
+test('an address needs no coordinates, and an old address must get a district when it is edited', async () => {
+  const { owner, mogadishu, zone_a } = records;
+  const customer = await add_customer(mogadishu, 'Individual', { preferred_language: undefined, email: undefined, notes: undefined });
+  assert.equal(customer.preferred_language, 'so');
+  const plain = { customer_id: String(customer._id), district_id: records.districts[mogadishu.city._id], address_name: 'Home', address: 'Behind the school', is_default: true, is_active: true };
+  const saved = await post(owner, '/save_customer_address', plain).expect(201);
+  let address = await CustomerAddress.findById(saved.body.data.id).lean();
+  assert.deepEqual([address.location, address.delivery_zone_id, String(address.district_id)], [null, null, plain.district_id]);
+  await post(owner, '/save_customer_address', { ...plain, latitude: '2.04', longitude: '' }).expect(400);
+  const form = await open(owner, '/add_customer_address', { customer_id: String(customer._id) }).expect(200);
+  assert.match(form.text, /Hodan/);
+  assert.doesNotMatch(form.text, /Garsoor|origin_map/);
+  await post(owner, '/update_delivery_zone_status', { id: String(zone_a._id), is_active: false }).expect(200);
+  await post(owner, '/update_delivery_zone_status', { id: String(zone_a._id), is_active: true }).expect(200);
+
+  await CustomerAddress.updateOne({ _id: address._id }, { $set: { district_id: null } });
+  await open(owner, '/customer_address_list', { id: String(customer._id) }).expect(200).expect(/Not assigned/);
+  await post(owner, '/update_customer_address', { ...plain, district_id: '', id: String(address._id) }).expect(400);
+  await post(owner, '/update_customer_address', { ...plain, id: String(address._id) }).expect(200);
+  address = await CustomerAddress.findById(address._id).lean();
+  assert.equal(String(address.district_id), plain.district_id);
 });
 
 test('exactly one active default remains through switches, deactivation and races', async () => {
@@ -363,7 +389,6 @@ test('zone status and coverage changes update address eligibility without deleti
   assert.equal((await CustomerAddress.findById(home._id).lean()).delivery_zone_id, null);
   const lookup = await post(owner, '/get_delivery_zone_by_location', { city_id: String(mogadishu.city._id), latitude: '2.04', longitude: '45.31' }).expect(200);
   assert.equal(lookup.body.data.is_delivery_available, false);
-  await post(owner, '/save_customer_address', address_body(records.personal, [2.04, 45.31], { delivery_zone_id: String(zone_a._id) })).expect(400);
   await post(owner, '/update_delivery_zone_status', { id: String(zone_a._id), is_active: true }).expect(200);
   assert.equal(String((await CustomerAddress.findById(home._id).lean()).delivery_zone_id), String(zone_a._id));
   const smaller = zone_body(mogadishu, 'Zone A', box(45.3, 2.03, 45.305, 2.05), { delivery_fee: '1.50', id: String(zone_a._id) });
@@ -426,8 +451,8 @@ test('regional administrators cannot read or change another region', async () =>
 
 test('sub admins need each grant, and every write needs a session and CSRF token', async () => {
   const { reader, editor, lister, owner, personal, home, zone_a, mogadishu } = records;
-  assert.ok(reader.sidebar.includes('href="/customer_list"') && reader.sidebar.includes('href="/delivery_zone_list"'));
-  assert.equal(lister.sidebar.includes('href="/delivery_zone_list"'), false);
+  assert.ok(reader.sidebar.includes('href="/customer_list"'));
+  assert.equal(reader.sidebar.includes('href="/delivery_zone_list"'), false, 'the zone page left the menu');
   await lister.agent.get('/customer_list').expect(200);
   await lister.agent.get('/delivery_zone_list').expect(403);
   await open(lister, '/customer_details', { id: String(personal._id) }).expect(403);

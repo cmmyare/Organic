@@ -1,7 +1,7 @@
 <%- include('../partials/layout_start') %>
 <% const can = (path) => admin.type === 0 || allowed_urls.has(path);
 const can_view_batches = can('/inventory_batch_list') || can('/inventory_batch_details');
-const customer = order.customer_snapshot; const address = order.address_snapshot; const zone = order.zone_snapshot; %>
+const customer = order.customer_snapshot; const address = order.address_snapshot; const zone = order.zone_snapshot; const route = order.route_snapshot; %>
 <div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="<%= can('/customer_order_list') ? '/customer_order_list' : '/dashboard' %>">Back to list</a></div>
 <% if (quote_changed) { %><div class="alert alert-warning" role="alert">The price, delivery fee or order details changed. Review the updated total below before confirming.</div><% } %>
 <% if (problems.length) { %>
@@ -9,16 +9,16 @@ const customer = order.customer_snapshot; const address = order.address_snapshot
 <% } %>
 <% if (batch_states.size) { %><div class="alert alert-warning" role="alert">Some reserved stock is no longer safe to sell. Review the reservations below, or cancel this order to release them.</div><% } %>
 <div class="row g-3 mb-3">
-  <% const status_rows = [['Status', customer_order_statuses[order.status]], ['Order type', 'One-time · Admin'], ['City', order.city_name], ['Warehouse', order.warehouse_name],
+  <% const status_rows = [['Status', customer_order_statuses[order.status]], ['City', order.city_name], ['Warehouse', order.warehouse_name],
     ['Created', [format_date(order.created_at), order.created_by?.name].filter(Boolean).join(' · ')]];
   if (order.confirmed_at) status_rows.push(['Confirmed', [format_date(order.confirmed_at), order.confirmed_by?.name].filter(Boolean).join(' · ')]);
   if (order.cancelled_at) status_rows.push(['Cancelled', [format_date(order.cancelled_at), order.cancelled_by?.name].filter(Boolean).join(' · ')]);
   status_rows.push(['Cancellation reason', order.cancellation_reason], ['Notes', order.notes]);
   const customer_rows = [['Customer', customer.unique_id + ' · ' + customer.name], ['Business', customer.business_name], ['Phone', customer.phone],
     ['Type', [customer.customer_type_name, classifications[customer.account_classification]].filter(Boolean).join(' · ')]];
-  if (address) customer_rows.push(['Delivery address', address.unique_id + ' · ' + address.address_name], ['Address', address.address], ['Landmark', address.landmark],
-    ['Coordinates', address.location.coordinates[1] + ', ' + address.location.coordinates[0]],
+  if (address) customer_rows.push(['Delivery address', address.unique_id + ' · ' + address.address_name], ['District', address.district_name], ['Address', address.address], ['Landmark', address.landmark],
     ['Contact', [address.contact_name, address.contact_phone].filter(Boolean).join(' · ')], ['Instructions', address.delivery_instructions]);
+  if (route) customer_rows.push(['Delivery route', route.source_district_name + ' → ' + route.destination_district_name]);
   if (zone) customer_rows.push(['Delivery zone', zone.unique_id + ' · ' + zone.name]);
   for (const [heading, rows] of [[order.unique_id, status_rows], ['Customer and Delivery', customer_rows]]) { %>
     <div class="col-lg-6"><section class="origin-panel h-100"><h2 class="h5"><%= heading %></h2><dl class="row mb-0">
@@ -42,10 +42,6 @@ const customer = order.customer_snapshot; const address = order.address_snapshot
       <dt class="col-7">Subtotal</dt><dd class="col-5 text-end"><%= format_money(order.subtotal_cents, order.currency) %></dd>
       <dt class="col-7">Delivery fee</dt><dd class="col-5 text-end"><%= order.is_free_delivery ? 'Free' : format_money(order.delivery_fee_cents, order.currency) %></dd>
       <dt class="col-7 border-top pt-2">Total (<%= order.currency %>)</dt><dd class="col-5 text-end border-top pt-2 fw-semibold origin-status-ok"><%= format_money(order.total_amount_cents, order.currency) %></dd>
-      <% if (zone) { %>
-        <dt class="col-7 fw-normal small text-secondary">Minimum order</dt><dd class="col-5 text-end small text-secondary mb-0"><%= format_money(zone.minimum_order_amount_cents, order.currency) %></dd>
-        <dt class="col-7 fw-normal small text-secondary">Free delivery from</dt><dd class="col-5 text-end small text-secondary mb-0"><%= zone.is_free_delivery_enabled ? format_money(zone.free_delivery_minimum_cents, order.currency) : 'Not offered' %></dd>
-      <% } %>
     </dl>
     <% if (order.status === 0 && !confirming) { %><p class="small text-secondary mt-2 mb-0">Saved draft amounts. Prices and stock are checked again at confirmation.</p><% } %>
   </section></div>

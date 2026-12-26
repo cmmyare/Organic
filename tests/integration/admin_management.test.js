@@ -70,13 +70,13 @@ after(async () => {
 
 test('menu initialization is idempotent and creates only menus for implemented pages', async () => {
   const first = await seed_menus();
-  assert.equal(first.created, 97);
+  assert.equal(first.created, 103);
   const second = await seed_menus();
   assert.equal(second.created, 0, 'second run creates nothing');
-  assert.equal(await Menu.countDocuments(), 97);
-  assert.equal(await Menu.countDocuments({ is_hidden: true }), 62, 'add/edit/detail pages are hidden additional menus');
+  assert.equal(await Menu.countDocuments(), 103);
+  assert.equal(await Menu.countDocuments({ is_hidden: true }), 67, 'add/edit/detail pages are hidden additional menus');
   const visible = (await Menu.find({ is_hidden: false }).select('title').lean()).map((menu) => menu.title).sort();
-  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Cities', 'Countries', 'Customer List', 'Customer Orders', 'Customers', 'Dashboard', 'Delivery', 'Delivery Zones', 'Expiry Monitoring', 'Inventory', 'Inventory Batches', 'Menu List', 'Orders', 'Procurement', 'Product List', 'Product Prices', 'Products', 'Purchase Orders', 'Quality Hold', 'Regions', 'Settings', 'Stock Adjustments', 'Stock Movements', 'Stock Overview', 'Stock Receipts', 'Storage Transfers', 'Storage Zones', 'Suppliers', 'Units', 'Warehouses', 'Wastage']);
+  assert.deepEqual(visible, ['Activity Logs', 'Admin List', 'Administration', 'Categories', 'Cities', 'Countries', 'Customer List', 'Customer Orders', 'Customers', 'Dashboard', 'Delivery', 'Delivery Routes', 'Districts', 'Expiry Monitoring', 'Inventory', 'Inventory Batches', 'Menu List', 'Orders', 'Procurement', 'Product List', 'Product Prices', 'Products', 'Purchase Orders', 'Quality Hold', 'Regions', 'Settings', 'Stock Adjustments', 'Stock Movements', 'Stock Overview', 'Stock Receipts', 'Storage Transfers', 'Storage Zones', 'Suppliers', 'Units', 'Warehouses', 'Wastage']);
   for (const menu of await Menu.find({ url: { $ne: null } }).select('url').lean()) ids[menu.url] = String(menu._id);
   ids.administration = String((await Menu.findOne({ title: 'Administration' }).lean())._id);
 });

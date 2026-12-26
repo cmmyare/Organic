@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import request from 'supertest';
 import mongoose from 'mongoose';
-import { test_geography } from './geography_fixture.js';
+import { test_district, test_geography } from './geography_fixture.js';
 import session from 'express-session';
 import { get_config } from '../../shared/config/env.js';
 import { create_logger } from '../../shared/config/logger.js';
@@ -166,11 +166,11 @@ test('city pages, case-insensitive name uniqueness, numeric charge definitions a
 
 test('warehouses preserve legacy labels and suppliers separate location from operating cities', async () => {
   const old = await Warehouse.create({ code: 'OLD', name: 'Old warehouse', city: 'Unknown legacy town' });
-  const warehouse = await post(owner, '/save_warehouse_details', { city_id: ids.city, name: 'Main Warehouse', code: 'MAIN' }).expect(201);
+  const warehouse = await post(owner, '/save_warehouse_details', { city_id: ids.city, district_id: await test_district(ids.city), name: 'Main Warehouse', code: 'MAIN' }).expect(201);
   assert.equal((await Warehouse.findById(old._id)).city, 'Unknown legacy town');
   assert.equal((await Warehouse.findById(old._id)).city_id, null);
   ids.warehouse = warehouse.body.data.id;
-  const other = await post(owner, '/save_warehouse_details', { city_id: ids.other_city, name: 'Berbera Warehouse', code: 'BRB' }).expect(201);
+  const other = await post(owner, '/save_warehouse_details', { city_id: ids.other_city, district_id: await test_district(ids.other_city), name: 'Berbera Warehouse', code: 'BRB' }).expect(201);
   ids.other_warehouse = other.body.data.id;
   await post(owner, '/save_warehouse_details', { city_id: new mongoose.Types.ObjectId(), name: 'Wrong City', code: 'ERR' }).expect(400);
   const fields = { name: 'Ahmed Farm', supplier_type: 0, contact_name: 'Ahmed', phone: '00252 611-234567', location: 'Afgooye', city_ids: [ids.city], is_active: true };

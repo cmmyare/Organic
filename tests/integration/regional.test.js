@@ -17,6 +17,7 @@ import { PurchaseOrder } from '../../shared/models/purchase_order.js';
 import { StockReceipt } from '../../shared/models/stock_receipt.js';
 import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { StockMovement } from '../../shared/models/stock_movement.js';
+import { test_district } from './geography_fixture.js';
 import { seed_menus } from '../../scripts/seed/seed_menus.js';
 import { seed_master_data } from '../../scripts/seed/seed_master_data.js';
 
@@ -66,7 +67,7 @@ async function make_city(user, scope, names, code) {
 async function make_operations(scope, label, code) {
   const city_id = await make_city(owner, scope, label + ' City', code);
   const city = await City.findById(city_id).lean();
-  const warehouse_id = await create(owner, '/save_warehouse_details', { city_id, name: label + ' Warehouse' });
+  const warehouse_id = await create(owner, '/save_warehouse_details', { city_id, district_id: await test_district(city_id), name: label + ' Warehouse' });
   const zone_id = await create(owner, '/save_storage_zone_details', {
     warehouse_id, name: label + ' Zone', storage_type_id: city.storage_types[0]._id,
   });

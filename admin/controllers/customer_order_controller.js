@@ -9,6 +9,7 @@ import { InventoryBatch } from '../../shared/models/inventory_batch.js';
 import { Product } from '../../shared/models/product.js';
 import { ProductPrice } from '../../shared/models/product_price.js';
 import { Warehouse } from '../../shared/models/warehouse.js';
+import { add_address_routes } from '../../shared/services/delivery.js';
 import { max_order_items, quote_customer_order, release_order_stock, reserve_order_stock } from '../../shared/services/customer_order.js';
 import { inventory_balances, select_fefo_batches } from '../../shared/services/inventory.js';
 import { get_current_prices } from '../../shared/services/pricing.js';
@@ -184,12 +185,18 @@ export async function order_customer_options(req, res) {
   }
   if (!customer?.city_id?.is_active) return res.status(404).json({ success: false, error: { code: 'NOT_FOUND', message: 'Choose an active customer in an active city.' } });
   const [addresses, warehouses] = await Promise.all([
-    CustomerAddress.find({ customer_id: customer._id, is_active: true }).select('unique_id address_name address is_default delivery_zone_id')
-      .populate('delivery_zone_id', 'name').sort({ is_default: -1, created_at: 1, _id: 1 }).lean(),
-    Warehouse.find({ city_id: customer.city_id._id, is_active: true, region_id: customer.region_id }).select('name').sort('name').lean(),
+    CustomerAddress.find({ customer_id: customer._id, is_active: true }).select('unique_id address_name address is_default district_id')
+      .populate('district_id', 'name').sort({ is_default: -1, created_at: 1, _id: 1 }).lean(),
+    Warehouse.find({ city_id: customer.city_id._id, is_active: true, district_id: { $ne: null } }).select('name').sort('name').lean(),
   ]);
+  await add_address_routes(customer.city_id._id, addresses);
+  const address_rows = [];
+  for (const row of addresses) {
+    address_rows.push({ _id: row._id, unique_id: row.unique_id, address_name: row.address_name, address: row.address, is_default: row.is_default,
+      district: row.district_id?.name ?? null, is_deliverable: row.routes.length > 0 });
+  }
   return res.json({ success: true, data: { country: customer.country_id?.name_en, region: customer.region_id?.name_en, city: customer.city_id.name_en,
-    currency: customer.city_id.currency, classification: classifications[customer.account_classification], addresses, warehouses } });
+    currency: customer.city_id.currency, classification: classifications[customer.account_classification], addresses: address_rows, warehouses } });
 }
 
 export async function search_order_product(req, res) {
@@ -243,8 +250,8 @@ export async function customer_order_quote(req, res) {
     if (values.warehouse_id) row.available = available[index] / item.selling_conversion_factor;
     rows.push(row);
   }
-  return res.json({ success: true, data: { items: rows, issues, zone: values.zone_snapshot, currency: values.currency, subtotal_cents: values.subtotal_cents,
-    delivery_fee_cents: values.delivery_fee_cents, is_free_delivery: values.is_free_delivery, total_amount_cents: values.total_amount_cents, quote_hash: quote.quote_hash } });
+  return res.json({ success: true, data: { items: rows, issues, route: values.route_snapshot, currency: values.currency, subtotal_cents: values.subtotal_cents,
+    delivery_fee_cents: values.delivery_fee_cents, total_amount_cents: values.total_amount_cents, quote_hash: quote.quote_hash } });
 }
 
 export async function save_customer_order_draft(req, res) {
@@ -295,7 +302,7 @@ export async function save_customer_order_draft(req, res) {
           states.push(null);
           continue;
         }
-        states.push({ unique_id: order.unique_id, status: 0, customer_id: row.customer_id, customer_address_id: row.customer_address_id, delivery_zone_id: row.delivery_zone_id,
+        states.push({ unique_id: order.unique_id, status: 0, customer_id: row.customer_id, customer_address_id: row.customer_address_id, delivery_route_id: row.delivery_route_id,
           warehouse_id: row.warehouse_id, items: row.items.map((item) => ({ product_id: item.product_id, quantity_base: item.quantity_base, unit_price_cents: item.unit_price_cents })),
           subtotal_cents: row.subtotal_cents, delivery_fee_cents: row.delivery_fee_cents, total_amount_cents: row.total_amount_cents });
       }

@@ -3,13 +3,13 @@ import mongoose from 'mongoose';
 import { City } from '../models/city.js';
 import { Customer } from '../models/customer.js';
 import { CustomerAddress } from '../models/customer_address.js';
+import { DeliveryRoute } from '../models/delivery_route.js';
 import { InventoryBatch } from '../models/inventory_batch.js';
 import { Product } from '../models/product.js';
 import { StockMovement } from '../models/stock_movement.js';
 import { StorageZone } from '../models/storage_zone.js';
 import { Warehouse } from '../models/warehouse.js';
 import { regional_fields } from '../utils/regional_scope.js';
-import { calculate_delivery_fee, find_delivery_zone } from './delivery.js';
 import { select_fefo_batches } from './inventory.js';
 import { calculate_line_total_cents, get_current_prices } from './pricing.js';
 import { parse_scaled_decimal } from './procurement.js';
@@ -37,52 +37,67 @@ export async function quote_customer_order({ customer_id, customer_address_id, w
       phone: customer.phone, normalized_phone: customer.normalized_phone, customer_type_id: customer.customer_type_id,
       customer_type_name: customer_type?.name ?? null, account_classification: customer.account_classification,
     },
-    customer_address_id: null, address_snapshot: null, delivery_zone_id: null, zone_snapshot: null, warehouse_id: null, warehouse_name: null,
+    customer_address_id: null, address_snapshot: null, delivery_route_id: null, route_snapshot: null, delivery_zone_id: null, zone_snapshot: null, warehouse_id: null, warehouse_name: null,
     items: [], subtotal_cents: 0, delivery_fee_cents: null, is_free_delivery: false, total_amount_cents: null,
   };
 
-  let zone = null;
+  let source_district = null;
+  let destination_district = null;
   if (customer_address_id) {
     let address = null;
     if (mongoose.isObjectIdOrHexString(customer_address_id)) {
-      address = await CustomerAddress.findOne({ _id: customer_address_id, customer_id: customer._id, city_id: city._id, is_active: true }).session(session).lean();
+      address = await CustomerAddress.findOne({ _id: customer_address_id, customer_id: customer._id, city_id: city._id, is_active: true }).populate('district_id', 'name').session(session).lean();
     }
     if (!address) fields.customer_address_id = 'Choose an active address of this customer.';
     else {
+      destination_district = address.district_id;
       values.customer_address_id = address._id;
       values.address_snapshot = {
         unique_id: address.unique_id, address_name: address.address_name, address: address.address, landmark: address.landmark,
-        location: { type: 'Point', coordinates: address.location.coordinates }, contact_name: address.contact_name, contact_phone: address.contact_phone,
-        delivery_instructions: address.delivery_instructions,
+        district_id: destination_district?._id ?? null, district_name: destination_district?.name ?? null, location: address.location ?? null,
+        contact_name: address.contact_name, contact_phone: address.contact_phone, delivery_instructions: address.delivery_instructions,
       };
-      const [longitude, latitude] = address.location.coordinates;
-      zone = await find_delivery_zone({ city_id: city._id, longitude, latitude, session });
-      if (!zone) issues.push({ code: 'OUTSIDE_COVERAGE', message: 'Delivery is currently unavailable at this address.' });
-      else if (zone.currency !== city.currency) {
-        issues.push({ code: 'CURRENCY_MISMATCH', message: 'The delivery zone currency does not match the city currency.' });
-        zone = null;
-      }
+      if (!destination_district) issues.push({ code: 'ADDRESS_DISTRICT_REQUIRED', message: 'This address has no district. Edit the address and choose its district.' });
     }
   } else issues.push({ code: 'ADDRESS_REQUIRED', message: 'Choose a delivery address.' });
-  if (zone) {
-    values.delivery_zone_id = zone._id;
-    values.zone_snapshot = {
-      unique_id: zone.unique_id, name: zone.name, delivery_fee_cents: zone.delivery_fee_cents, minimum_order_amount_cents: zone.minimum_order_amount_cents,
-      is_free_delivery_enabled: zone.is_free_delivery_enabled, free_delivery_minimum_cents: zone.free_delivery_minimum_cents,
-    };
-  }
 
+  const warehouse_filter = { city_id: city._id, is_active: true, ...location };
+  let warehouse = null;
   if (warehouse_id) {
-    let warehouse = null;
     if (mongoose.isObjectIdOrHexString(warehouse_id)) {
-      warehouse = await Warehouse.findOne({ _id: warehouse_id, city_id: city._id, is_active: true, ...location }).select('name').session(session).lean();
+      warehouse = await Warehouse.findOne({ ...warehouse_filter, _id: warehouse_id }).select('name district_id').populate('district_id', 'name').session(session).lean();
     }
     if (!warehouse) fields.warehouse_id = 'Choose an active warehouse in the customer’s city.';
-    else {
-      values.warehouse_id = warehouse._id;
-      values.warehouse_name = warehouse.name;
+    else if (!warehouse.district_id) issues.push({ code: 'WAREHOUSE_DISTRICT_REQUIRED', message: `${warehouse.name} has no district. Choose its district in Edit Warehouse.` });
+  } else {
+    const eligible = await Warehouse.find({ ...warehouse_filter, district_id: { $ne: null } }).select('name district_id').populate('district_id', 'name').limit(2).session(session).lean();
+    if (eligible.length === 1) warehouse = eligible[0];
+    else if (eligible.length) issues.push({ code: 'WAREHOUSE_REQUIRED', message: 'Choose a warehouse.' });
+    else issues.push({ code: 'WAREHOUSE_REQUIRED', message: 'This city has no active warehouse with a district.' });
+  }
+  if (warehouse) {
+    source_district = warehouse.district_id;
+    values.warehouse_id = warehouse._id;
+    values.warehouse_name = warehouse.name;
+  }
+
+  let route = null;
+  if (source_district && destination_district) {
+    route = await DeliveryRoute.findOne({ city_id: city._id, source_district_id: source_district._id, destination_district_id: destination_district._id, is_active: true }).session(session).lean();
+    if (!route) issues.push({ code: 'DELIVERY_UNAVAILABLE', message: `Delivery unavailable: there is no active route from ${source_district.name} to ${destination_district.name}.` });
+    else if (route.currency !== city.currency) {
+      issues.push({ code: 'CURRENCY_MISMATCH', message: 'The delivery route currency does not match the city currency. Save the route again.' });
+      route = null;
     }
-  } else issues.push({ code: 'WAREHOUSE_REQUIRED', message: 'Choose a warehouse.' });
+  }
+  if (route) {
+    values.delivery_route_id = route._id;
+    values.route_snapshot = {
+      source_district_id: source_district._id, source_district_name: source_district.name,
+      destination_district_id: destination_district._id, destination_district_name: destination_district.name, delivery_fee_cents: route.delivery_fee_cents,
+    };
+    values.delivery_fee_cents = route.delivery_fee_cents;
+  }
 
   const product_ids = [];
   for (const [index, item] of items.entries()) {
@@ -159,12 +174,8 @@ export async function quote_customer_order({ customer_id, customer_address_id, w
   if (values.subtotal_cents !== null && !Number.isSafeInteger(values.subtotal_cents)) fields.items = 'The order total is too large.';
   if (Object.keys(fields).length) return { fields };
 
-  if (zone && items.length && values.subtotal_cents !== null) {
-    const delivery = calculate_delivery_fee(zone, values.subtotal_cents);
-    values.delivery_fee_cents = delivery.delivery_fee_cents;
-    values.is_free_delivery = delivery.is_free_delivery;
-    values.total_amount_cents = values.subtotal_cents + delivery.delivery_fee_cents;
-    if (!delivery.is_minimum_met) issues.push({ code: 'BELOW_MINIMUM', message: `The minimum order in ${zone.name} is ${(zone.minimum_order_amount_cents / 100).toFixed(2)} ${zone.currency}.` });
+  if (route && items.length && values.subtotal_cents !== null) {
+    values.total_amount_cents = values.subtotal_cents + route.delivery_fee_cents;
     if (!Number.isSafeInteger(values.total_amount_cents)) return { fields: { items: 'The order total is too large.' } };
   }
   const quote_hash = createHash('sha256').update(JSON.stringify(values)).digest('hex');

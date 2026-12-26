@@ -1,0 +1,30 @@
+<%- include('../partials/layout_start') %>
+<% const location = route ?? admin; %>
+<div class="origin-form-header"><h1><%= title %></h1><a class="btn btn-sm btn-outline-secondary" href="/delivery_route_list">Back to list</a></div>
+<form class="origin-panel js_ajax_form" data-url="<%= route ? '/update_delivery_route' : '/save_delivery_route' %>" data-redirect="/delivery_route_list">
+  <div class="form_alert alert alert-danger d-none" role="alert"></div>
+  <% if (route) { %><input type="hidden" name="id" value="<%= route._id %>"><% } %>
+  <div class="row g-3">
+    <%- include('../partials/geography_fields', { column: 'col-md-4', country_id: location.country_id, region_id: location.region_id, locked: Boolean(route) || !admin.can_view_all_regions }) %>
+    <div class="col-md-4"><label class="form-label" for="city_id">City</label>
+      <select class="form-select" id="city_id" name="city_id" required <% if (route) { %>disabled<% } %>>
+        <option value="">Choose a city</option>
+        <% for (const city of cities) { %><option value="<%= city._id %>" data-parent-id="<%= city.region_id %>" data-city-id="<%= city.country_id %>" <% if (route?.city_id.equals(city._id)) { %>selected<% } %>><%= city.name_en %> (<%= city.currency %>)</option><% } %>
+      </select><div class="invalid-feedback"></div>
+    </div>
+    <% for (const [name, label, help] of [['source_district_id', 'Source District', 'The district of the warehouse.'], ['destination_district_id', 'Destination District', 'The district of the customer address.']]) { %>
+      <div class="col-md-4"><label class="form-label" for="<%= name %>"><%= label %></label>
+        <select class="form-select" id="<%= name %>" name="<%= name %>" data-needs-city="true" required <% if (route) { %>disabled<% } %>>
+          <option value="">Choose a district</option>
+          <% for (const row of districts) { %><option value="<%= row._id %>" data-parent-id="<%= row.city_id %>" data-city-id="<%= row.country_id %>" data-region-id="<%= row.region_id %>" <% if (route?.[name].equals(row._id)) { %>selected<% } %>><%= row.name %></option><% } %>
+        </select><div class="invalid-feedback"></div><div class="form-text"><%= help %></div>
+      </div>
+    <% } %>
+    <div class="col-md-4"><label class="form-label" for="delivery_fee">Delivery Fee</label>
+      <input class="form-control" id="delivery_fee" name="delivery_fee" inputmode="decimal" maxlength="20" value="<%= route ? decimal_amount(route.delivery_fee_cents) : '' %>" placeholder="1.00" autocomplete="off" required><div class="invalid-feedback"></div>
+      <div class="form-text">In the currency of the city.</div></div>
+    <div class="col-md-4"><input class="form-check-input" type="checkbox" id="is_active" name="is_active" <% if (route?.is_active !== false) { %>checked<% } %>> <label class="form-check-label" for="is_active">Active</label></div>
+  </div>
+  <div class="origin-form-footer"><a class="btn btn-outline-secondary" href="/delivery_route_list">Cancel</a><button type="submit" class="btn btn-origin">Save Route</button></div>
+</form>
+<%- include('../partials/layout_end') %>

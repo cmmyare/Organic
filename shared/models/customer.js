@@ -20,7 +20,7 @@ const customer_schema = new mongoose.Schema({
   phone_country_code: { type: String, required: true, match: /^\+[1-9]\d{0,2}$/ },
   normalized_phone: { type: String, required: true, match: /^\+[1-9]\d{6,14}$/ },
   email: { type: String, default: null, maxlength: 254 },
-  preferred_language: { type: String, enum: ['so', 'en'], required: true },
+  preferred_language: { type: String, enum: ['so', 'en'], default: 'so' },
   business_details: { type: business_details_schema, default: null },
   registration_source: { type: String, enum: ['ADMIN', 'APP'], required: true, immutable: true },
   is_phone_verified: { type: Boolean, default: false },

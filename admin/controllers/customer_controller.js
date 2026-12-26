@@ -4,7 +4,8 @@ import { City } from '../../shared/models/city.js';
 import { Country } from '../../shared/models/country.js';
 import { Customer } from '../../shared/models/customer.js';
 import { CustomerAddress } from '../../shared/models/customer_address.js';
-import { find_delivery_zone } from '../../shared/services/delivery.js';
+import { District } from '../../shared/models/district.js';
+import { add_address_routes, find_delivery_zone } from '../../shared/services/delivery.js';
 import { business_time_to_utc } from '../../shared/utils/business_time.js';
 import { parse_coordinate } from '../../shared/utils/geo.js';
 import { mask_phone, normalize_phone } from '../../shared/utils/phone.js';
@@ -17,7 +18,6 @@ const languages = { so: 'Somali', en: 'English' };
 const sources = { ADMIN: 'Admin', APP: 'Mobile app' };
 const email_pattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const date_pattern = /^\d{4}-\d{2}-\d{2}$/;
-const outside_coverage = 'Delivery is currently unavailable at this location.';
 
 export async function list_customer(req, res) {
   let input = req.query;
@@ -136,7 +136,8 @@ export async function save_customer(req, res) {
     }
   }
   if (text.email && !email_pattern.test(text.email)) fields.email = 'Enter a valid email address.';
-  if (typeof body.preferred_language !== 'string' || !Object.hasOwn(languages, body.preferred_language)) fields.preferred_language = 'Choose a language.';
+  const preferred_language = body.preferred_language ?? 'so';
+  if (typeof preferred_language !== 'string' || !Object.hasOwn(languages, preferred_language)) fields.preferred_language = 'Choose a language.';
   if (typeof body.is_active !== 'boolean') fields.is_active = 'Choose an active status.';
   if (!mongoose.isObjectIdOrHexString(body.city_id)) fields.city_id = 'Choose a city.';
   if (!mongoose.isObjectIdOrHexString(body.customer_type_id)) fields.customer_type_id = 'Choose a customer type.';
@@ -185,7 +186,7 @@ export async function save_customer(req, res) {
       }
       const values = {
         ...regional_fields(city), city_id: city._id, customer_type_id: type._id, account_classification: type.account_classification,
-        first_name: text.first_name, last_name: text.last_name, ...phone, email: text.email.toLowerCase() || null, preferred_language: body.preferred_language,
+        first_name: text.first_name, last_name: text.last_name, ...phone, email: text.email.toLowerCase() || null, preferred_language,
         business_details, is_active: body.is_active, notes: text.notes, updated_by: req.admin._id,
       };
       if (before && before.normalized_phone !== phone.normalized_phone) values.is_phone_verified = false;
@@ -201,7 +202,7 @@ export async function save_customer(req, res) {
       }
       const audit = { admin_id: req.admin._id, admin_name: req.admin.name, target_type: 'customer', target_id: customer._id, request_id: req.id, ...regional_fields(city) };
       const after = { unique_id: customer.unique_id, city_id: city._id, customer_type_id: type._id, account_classification: type.account_classification,
-        preferred_language: body.preferred_language, is_active: body.is_active, phone: mask_phone(phone.normalized_phone) };
+        preferred_language, is_active: body.is_active, phone: mask_phone(phone.normalized_phone) };
       const logs = [];
       if (!before) logs.push({ ...audit, action: 'customer_created', after });
       else {
@@ -257,24 +258,26 @@ export async function customer_details(req, res) {
     customer = await Customer.findById(id).populate('country_id region_id', 'name_en').populate('city_id', 'name_en customer_types').lean();
   }
   if (!customer) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Customer not found.' });
-  const addresses = await CustomerAddress.find({ customer_id: customer._id }).populate('delivery_zone_id', 'unique_id name')
+  const addresses = await CustomerAddress.find({ customer_id: customer._id }).populate('district_id', 'name')
     .sort({ is_default: -1, created_at: 1, _id: 1 }).lean();
+  await add_address_routes(customer.city_id?._id, addresses);
   const activity = await ActivityLog.find({ target_id: { $in: [customer._id, ...addresses.map((address) => address._id)] } })
     .select('action admin_name created_at').sort({ created_at: -1 }).limit(20).lean();
   const type = customer.city_id?.customer_types.find((row) => row._id.equals(customer.customer_type_id));
   return res.render('customer/customer_details', { title: `Customer Details — ${customer.unique_id}`, active_url: '/customer_list',
-    customer, type, addresses, activity, classifications, languages, sources, outside_coverage });
+    customer, type, addresses, activity, classifications, languages, sources });
 }
 
 export async function list_customer_address(req, res) {
   const id = req.body?.id;
   let customer = null;
-  if (mongoose.isObjectIdOrHexString(id)) customer = await Customer.findById(id).select('unique_id first_name last_name').lean();
+  if (mongoose.isObjectIdOrHexString(id)) customer = await Customer.findById(id).select('unique_id first_name last_name city_id').lean();
   if (!customer) return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Customer not found.' });
-  const addresses = await CustomerAddress.find({ customer_id: customer._id }).populate('delivery_zone_id', 'unique_id name')
+  const addresses = await CustomerAddress.find({ customer_id: customer._id }).populate('district_id', 'name')
     .sort({ is_default: -1, created_at: 1, _id: 1 }).lean();
+  await add_address_routes(customer.city_id, addresses);
   return res.render('customer/customer_address_list', { title: `Addresses — ${customer.unique_id} ${customer.first_name} ${customer.last_name}`,
-    active_url: '/customer_list', customer, addresses, outside_coverage });
+    active_url: '/customer_list', customer, addresses });
 }
 
 export async function customer_address_form(req, res) {
@@ -289,9 +292,10 @@ export async function customer_address_form(req, res) {
   if (!customer?.city_id || (editing && !address)) {
     return res.status(404).render('pages/error', { title: 'Not found', status: 404, message: 'Customer address not found.' });
   }
+  const districts = await District.find({ city_id: customer.city_id._id, $or: [{ is_active: true }, { _id: address?.district_id ?? null }] }).select('name is_active').sort('name').lean();
   let title = `Add Address — ${customer.unique_id}`;
   if (address) title = `Edit Address — ${address.unique_id}`;
-  return res.render('customer/customer_address_form', { title, active_url: '/customer_list', customer, address, geography: await geography_options(), use_map: true });
+  return res.render('customer/customer_address_form', { title, active_url: '/customer_list', customer, address, districts, geography: await geography_options() });
 }
 
 export async function save_customer_address(req, res) {
@@ -314,10 +318,15 @@ export async function save_customer_address(req, res) {
       if (required && !text[field]) fields[field] = required;
     }
   }
+  if (!mongoose.isObjectIdOrHexString(body.district_id)) fields.district_id = 'Choose a district.';
   const latitude = parse_coordinate(body.latitude, 90);
   const longitude = parse_coordinate(body.longitude, 180);
-  if (latitude === null) fields.latitude = 'Choose the location on the map or enter a latitude from -90 to 90.';
-  if (longitude === null) fields.longitude = 'Choose the location on the map or enter a longitude from -180 to 180.';
+  let location = null;
+  if (body.latitude || body.longitude) {
+    if (latitude === null) fields.latitude = 'Enter a latitude from -90 to 90, or leave both fields empty.';
+    if (longitude === null) fields.longitude = 'Enter a longitude from -180 to 180, or leave both fields empty.';
+    location = { type: 'Point', coordinates: [longitude, latitude] };
+  }
   for (const field of ['is_default', 'is_active']) if (typeof body[field] !== 'boolean') fields[field] = 'Choose yes or no.';
   if (body.is_default === true && body.is_active === false) fields.is_default = 'An inactive address cannot be the default.';
   if (Object.keys(fields).length) return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields } });
@@ -337,6 +346,8 @@ export async function save_customer_address(req, res) {
       }
       const city = await City.findById(customer.city_id).select('is_active').session(session).lean();
       if (!city || (!before && !city.is_active)) return { fields: { city_id: 'The customer’s city is not active.' } };
+      const district = await District.findOne({ _id: body.district_id, city_id: city._id }).select('is_active').session(session).lean();
+      if (!district || (!district.is_active && String(before?.district_id) !== String(district._id))) return { fields: { district_id: 'Choose an active district in the customer’s city.' } };
       let contact_phone = null;
       if (text.contact_phone) {
         const country = await Country.findById(customer.country_id).select('phone_code').session(session).lean();
@@ -346,10 +357,8 @@ export async function save_customer_address(req, res) {
       // Write to the city and customer so concurrent zone and default-address changes conflict with this one.
       await City.updateOne({ _id: city._id }, { $inc: { __v: 1 } }, { session, timestamps: false });
       await Customer.updateOne({ _id: customer._id }, { $inc: { __v: 1 } }, { session, timestamps: false });
-      const zone = await find_delivery_zone({ city_id: customer.city_id, longitude, latitude, session });
-      if (body.delivery_zone_id && String(body.delivery_zone_id) !== String(zone?._id)) {
-        return { status: 400, code: 'DELIVERY_ZONE_MISMATCH', message: 'The delivery zone does not match this location.' };
-      }
+      let zone = null;
+      if (location) zone = await find_delivery_zone({ city_id: customer.city_id, longitude, latitude, session });
 
       const others = await CustomerAddress.find({ customer_id: customer._id, is_active: true, _id: { $ne: before?._id } })
         .select('is_default').sort({ created_at: 1, _id: 1 }).session(session).lean();
@@ -360,8 +369,8 @@ export async function save_customer_address(req, res) {
       const audit = { admin_id: req.admin._id, admin_name: req.admin.name, target_type: 'customer_address', request_id: req.id, ...regional_fields(customer) };
       const logs = [];
       const values = {
-        ...regional_fields(customer), city_id: customer.city_id, delivery_zone_id: zone?._id ?? null, address_name: text.address_name, address: text.address,
-        landmark: text.landmark, location: { type: 'Point', coordinates: [longitude, latitude] }, contact_name: text.contact_name, contact_phone,
+        ...regional_fields(customer), city_id: customer.city_id, district_id: district._id, delivery_zone_id: zone?._id ?? null, address_name: text.address_name, address: text.address,
+        landmark: text.landmark, location, contact_name: text.contact_name, contact_phone,
         delivery_instructions: text.delivery_instructions, is_default, is_active: body.is_active, updated_by: req.admin._id,
       };
       if (is_default && other_default) await CustomerAddress.updateOne({ _id: other_default._id }, { $set: { is_default: false } }, { session });
@@ -378,7 +387,7 @@ export async function save_customer_address(req, res) {
         await CustomerAddress.updateOne({ _id: default_id }, { $set: { is_default: true } }, { session });
       }
 
-      const after = { unique_id: address.unique_id, customer_id: customer._id, delivery_zone_id: values.delivery_zone_id, is_default, is_active: body.is_active };
+      const after = { unique_id: address.unique_id, customer_id: customer._id, district_id: district._id, is_default, is_active: body.is_active };
       if (!before) logs.push({ ...audit, action: 'customer_address_created', target_id: address._id, after });
       else {
         after.changed_fields = [];
@@ -386,7 +395,7 @@ export async function save_customer_address(req, res) {
           if (JSON.stringify(before[field]) !== JSON.stringify(values[field])) after.changed_fields.push(field);
         }
         logs.push({ ...audit, action: 'customer_address_updated', target_id: address._id, after,
-          before: { unique_id: before.unique_id, customer_id: customer._id, delivery_zone_id: before.delivery_zone_id, is_default: before.is_default, is_active: before.is_active } });
+          before: { unique_id: before.unique_id, customer_id: customer._id, district_id: before.district_id ?? null, is_default: before.is_default, is_active: before.is_active } });
         if (before.is_active !== body.is_active) {
           logs.push({ ...audit, action: 'customer_address_status_changed', target_id: address._id, before: { is_active: before.is_active }, after: { is_active: body.is_active } });
         }
@@ -398,16 +407,17 @@ export async function save_customer_address(req, res) {
           before: { default_address_id: previous_default }, after: { default_address_id: default_id ?? null } });
       }
       await ActivityLog.insertMany(logs, { session });
-      return { id: address._id, unique_id: address.unique_id, zone };
+      return { id: address._id, unique_id: address.unique_id, city_id: customer.city_id };
     });
   } finally {
     await session.endSession();
   }
   if (result.fields) return res.status(400).json({ success: false, error: { code: 'VALIDATION_ERROR', message: 'Check the highlighted fields.', fields: result.fields } });
   if (result.message) return res.status(result.status).json({ success: false, error: { code: result.code, message: result.message } });
-  const data = { id: result.id, unique_id: result.unique_id, is_delivery_available: result.zone !== null, delivery_zone: null };
-  if (result.zone) data.delivery_zone = { unique_id: result.zone.unique_id, name: result.zone.name };
-  else data.message = outside_coverage;
+  const saved = { district_id: new mongoose.Types.ObjectId(String(body.district_id)) };
+  await add_address_routes(result.city_id, [saved]);
+  const data = { id: result.id, unique_id: result.unique_id, is_delivery_available: saved.routes.length > 0 };
+  if (!data.is_delivery_available) data.message = 'Delivery unavailable: no active delivery route reaches this district.';
   let status = 201;
   if (editing) status = 200;
   return res.status(status).json({ success: true, data });
